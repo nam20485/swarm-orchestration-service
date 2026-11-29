@@ -1,106 +1,110 @@
 ---
 pair-skill: true
-pair-version: 0.47.0
-pair-template: 0.47.0 prod
+pair-version: 0.55.0
+pair-template: 0.55.0 prod
 ---
 # Audit
 
-Audit qualité pré-commit : revue du code modifié, tests, mise à jour de la documentation technique.
+Pre-commit quality audit: review of changed code, tests, technical documentation update.
+
+**Output language**: talk to the user in French (findings, questions, summary).
 
 ## Input
 
 $ARGUMENTS - Optional scope hint (e.g., "terminal only", "skip tests")
 
-## Mode autonome : rôle d'orchestration (pair-1shw.6.25)
+## Autonomous mode: crew auditor
 
-**Vérifie d'abord** : `printenv PAIR_ORCH_SCOPE_FILE`. Si la variable est présente, tu es un
-**rôle d'orchestration** (le vérificateur `review`) - exécute cet audit en **MODE AUTONOME**, jamais
-interactif, et NON en mode standard :
+**Trigger**: the audit request carries the hint `autonome` (the lead writes "run /pair-audit autonome") in a crew auditor session. The lead authorizes:
 
-- **Zéro `AskUserQuestion`** : il n'y a pas d'humain dans une session de rôle. Applique des défauts
-  sûrs, ne pose aucune question, ne t'arrête pas pour demander.
-- **Zéro sous-agent** (`Task`/`Explore`) : le hook d'enforcement les bloque (pair-1shw.6.28). Fais la
-  revue **inline** (Grep/Read bornés) même si le diff dépasse 15 fichiers.
-- **Zéro écriture** : ton rôle **juge** le code, il ne corrige rien et ne met à jour ni maps ni docs
-  (la finalisation - maps/docs/commit - est portée par le rôle `coder`, pas par toi). N'applique
-  aucun fix. **Ignore les étapes 4 à 9** (maps/docs/template).
-- **Périmètre** : étape 1 (diff) + étape 2 (revue de code) + relance des tests
-  (`python3 ~/.claude/scripts/test-project.py`, sans en ajouter/écrire).
-- **Sortie** : termine par **une ligne de verdict** - `AUDIT: PASS` si le code est correct, ou
-  `AUDIT: FAIL` s'il y a de vraies erreurs de code (bug, régression, comportement faux) - suivie d'un
-  résumé court des findings. Le rôle traduit ce verdict en `pair orchestrate verdict <ticket>
-  pass|fail` (et poste les findings en commentaire du ticket avant un `fail`).
+- **Zero questions to the user** (no `AskUserQuestion`, no plain-text question). A real remaining question goes to the lead: `pair journal "<question>" --push attente --to "<lead>"`.
+- **What you may change is decided by the LEAD in EACH request, not by this command.** Default: fix yourself the tests, docs and maps of the batch (full standard audit, steps included); report any production-code defect (file, line, proposed fix) to the lead with a FAIL verdict and do NOT touch the code. You edit the code of the batch only if the request says so in full ("tu peux corriger le code du lot").
+- **Guardrails**: modify only the files of the audited batch; never commit (the coder commits after the verdict); list every correction in a "Corrections" section of the report; a design flaw is NOT fixed: verdict FAIL and message to the lead.
+- **Pre-audit check (crew rule 26)**: the request must carry the full output of `crew-commit.py --check` for the same path list and the same `--patch` files, ending with `check: PASS` (or `check: FAIL (n)` with each kept finding justified). Missing or different path list: do not audit, send it back to the requester (`--push attente`), and record no verdict (it would inflate the `crew:audit` statistics with failures that are not).
+- **Output**: end with **one verdict line**, `AUDIT: PASS` if the code is correct AND meets the spec (step 1bis) or `AUDIT: FAIL` if there are real code errors (bug, regression, wrong behavior) or an uncovered spec criterion, followed by a short summary of the findings.
+- **Crew audit of a NAMED ticket**: record the verdict with `pair crew verdict <id> PASS|FAIL ["summary"] [--report <file>]`: it writes the `crew:audit` entry `Audit <id> : PASS|FAIL` that the crew view reads and sends the verdict to the lead. That is the ONLY message of the audit: put the summary in the command (`"summary"`, `--report`) and do NOT also send a `pair journal --push` with the same verdict (the lead received it twice). Older PaiR without that command: a journal entry `--tags crew:audit` starting with `Audit <id> : PASS` or `Audit <id> : FAIL` (free text reads as "uncertain" and the ticket is not ticked as audited). Only for a named ticket: an on-the-fly audit keeps its free format. A one-line-fix exception to the audit cycle is never a verdict: `pair crew exception <id> "<reason>"`.
 
-Sans `PAIR_ORCH_SCOPE_FILE`, ignore cette section : l'audit interactif standard ci-dessous s'applique.
+## Cross-cutting rule: map verification
 
-## Règle transverse  -  Vérification des maps
+Map format convention: one bullet per symbol (path + one-line role), never giant table rows (a 67 KB map costs context and causes index conflicts between sessions).
 
-Pour chaque map touchée par un changement, **vérification obligatoire** : grep le nom de chaque nouveau symbole ajouté (fonction, ref, computed, watcher, timer, listener, `#[cfg]`, `dirs::`, commande CLI) dans la map concernée. Si 0 résultat → mise à jour nécessaire. Ne jamais conclure "déjà à jour" sans ce grep.
+For each map touched by a change, **mandatory check**: grep the name of each new symbol added (function, ref, computed, watcher, timer, listener, `#[cfg]`, `dirs::`, CLI command) in the relevant map. If 0 results → update needed. Never conclude "already up to date" without this grep.
 
 ## Tasks
 
-1. **Identifier ce qui a changé**
+1. **Identify what changed**
    - `git diff --name-only` (staged + unstaged).
-   - Ignorer `.pair/` (tracker data, pas du code).
-   - Si aucun fichier code changé → informer l'utilisateur et stop.
+   - Ignore `.pair/` (tracker data, not code).
+   - If no code file changed → inform the user and stop.
 
-2. **Revue de code**
-   - Si `git diff --stat` montre **> 15 fichiers** : utiliser un Agent (`subagent_type=Explore`) pour la revue.
-   - Sinon : revue directe via Grep + Read bornés.
-   - Vérifier :
-     - **Dead code** : imports inutilisés, branches inatteignables, `console.log`/`dbg!` oubliés, `TODO` sans ticket.
-     - **Régressions** : erreurs logiques, null checks manquants, patterns cassés vs le code alentour.
-     - **Consistance** : nommage, style conforme au reste du codebase.
-     - **Sécurité** : injection, secrets hardcodés, opérations unsafe.
-     - **Cross-platform** : si un fichier changé contient un pattern OS-spécifique (`env::var("HOME")`, paths `/` hardcodés, `std::os::unix` sans `#[cfg]`), grep le même pattern dans tout le codebase  -  le problème est probablement ailleurs aussi. Anti-patterns courants :
-       - `env::var("HOME")` sans fallback Windows (`USERPROFILE`, `dirs::home_dir()`)
-       - Paths Unix hardcodés (`/usr/local/bin`, `~/.local/`)
-       - `std::os::unix` sans guard `#[cfg]`
-       - Séparateur `/` au lieu de `Path::join()`
-   - Présenter les findings avec chemins + lignes. Fix si l'utilisateur est OK, sinon noter pour plus tard.
+1bis. **Spec conformity (before the code review)**: the audit answers "does it do what was asked", not only "is the code good". Start from the SPEC, not from the diff.
+   - Spec source: the ticket and its spec attachment (path given in the audit request; if absent, ask the lead/user, never guess).
+   - List the acceptance criteria (one line each). Spec without verifiable criteria: report it as a spec defect and derive the criteria explicitly in the report.
+   - For each criterion, name the PROOF: code (file:line), test (what it proves), or observed behavior. No proof = criterion not covered.
+   - Also flag what the diff does that NO criterion asks for (scope creep).
+   - Verdict: any uncovered or contradicted criterion = FAIL naming the criterion, even if the code is clean. PASS states "criteres N/N couverts".
+
+2. **Code review**
+   - If `git diff --stat` shows **> 15 files**: use an Agent (`subagent_type=Explore`) for the review.
+   - Otherwise: direct review via bounded Grep + Read.
+   - Check:
+     - **Dead code**: unused imports, unreachable branches, leftover `console.log`/`dbg!`, `TODO` without a ticket.
+     - **Regressions**: logic errors, missing null checks, patterns broken vs the surrounding code.
+     - **Consistency**: naming, style consistent with the rest of the codebase.
+     - **Security**: injection, hardcoded secrets, unsafe operations.
+     - **Cross-platform**: if a changed file contains an OS-specific pattern (`env::var("HOME")`, hardcoded `/` paths, `std::os::unix` without `#[cfg]`), grep the same pattern across the whole codebase - the problem is probably elsewhere too. Common anti-patterns:
+       - `env::var("HOME")` without a Windows fallback (`USERPROFILE`, `dirs::home_dir()`)
+       - Hardcoded Unix paths (`/usr/local/bin`, `~/.local/`)
+       - `std::os::unix` without a `#[cfg]` guard
+       - `/` separator instead of `Path::join()`
+   - Present findings with paths + lines. Fix if the user agrees, otherwise note for later.
 
 3. **Tests**
-   - Si les fichiers modifiés ont des tests correspondants (ex: `app/utils/foo.ts` → `tests/utils/foo.test.ts`) : vérifier que la couverture tient, sinon proposer des additions.
-   - Si pas de tests et que le code = logique pure testable (utils, helpers, composables) : proposer d'en créer.
-   - **Ne PAS** proposer de tests pour : rendu Vue template, code Tauri natif, glue code trivial.
-   - Run après ajouts : `python3 ~/.claude/scripts/test-project.py`.
+   - If the changed files have matching tests (e.g. `app/utils/foo.ts` → `tests/utils/foo.test.ts`): check that coverage holds, otherwise propose additions.
+   - If there are no tests and the code is pure testable logic (utils, helpers, composables): propose creating them.
+   - Do **NOT** propose tests for: Vue template rendering, native Tauri code, trivial glue code.
+   - Run after additions: `python3 ~/.claude/scripts/test-project.py`.
 
-4. **Codebase map  -  `.map/codebase-map.md`**  -  index « où est quoi », PAS une doc.
-   - **Contrat** : chaque entrée = **chemin + rôle en une ligne**. Seule fonction : signaler qu'un sous-système existe et par quel fichier l'attaquer. Le « comment/pourquoi » se lit dans le code une fois qu'on sait où.
-   - **N'a PAS sa place ici** (retirer si présent, ne jamais ajouter) : historique de tickets, pivots/rationale de design, algorithmie des sous-modules, flux réactifs détaillés. → PaiR (journal/comments) pour historique+décisions ; maps de domaine (reactivity/consumption) pour les flux ; le code pour l'algorithmie.
-   - Sur update : mettre à jour les sections affectées (nouveaux modules/symboles exportés, renames, suppressions) **sans gonfler les cellules**. Une cellule qui porte du « pourquoi » = drift à trimmer, pas à préserver.
-   - **Structure éclatée** : si la map est déjà découpée (index + sous-fichiers par catégorie/concept), router l'update dans le bon sous-fichier et respecter le découpage  -  ne pas re-monolithiser.
-   - Si n'existe pas : proposer sa création.
+4. **Codebase map: `.map/codebase-map.md`** - a "where is what" index, NOT documentation.
+   - **Contract**: each entry = **path + one-line role**. Its only job: signal that a subsystem exists and which file to start from. The "how/why" is read in the code once you know where.
+   - **Does NOT belong here** (remove if present, never add): ticket history, design pivots/rationale, sub-module algorithms, detailed reactive flows. → PaiR (journal/comments) for history+decisions; domain maps (reactivity/consumption) for flows; the code for algorithms.
+   - On update: update the affected sections (new modules/exported symbols, renames, deletions) **without inflating cells**. A cell carrying "why" = drift to trim, not to preserve.
+   - **Split structure**: if the map is already split (index + sub-files per category/concept), route the update to the right sub-file and respect the split - do not re-monolithize.
+   - If it does not exist: propose creating it.
 
-5. **Reactivity map  -  `.map/reactivity-map.md`**
-   - Si existe : mettre à jour refs/computed/watchers/flows reactive affectés.
-   - Si n'existe pas : proposer sa création.
-   - Ne réécrire que les sections affectées.
+5. **Reactivity map: `.map/reactivity-map.md`**
+   - If it exists: update the affected refs/computed/watchers/reactive flows.
+   - If it does not exist: propose creating it.
+   - Rewrite only the affected sections.
 
-6. **Consumption map  -  `.map/consumption-map.md`**
-   - Si existe : mettre à jour polling/timers/deep watchers/listeners affectés.
-   - Si n'existe pas : skip (optionnelle, ne pas proposer sa création).
+6. **Consumption map: `.map/consumption-map.md`**
+   - If it exists: update the affected polling/timers/deep watchers/listeners.
+   - If it does not exist: skip (optional, do not propose creating it).
 
-7. **Cross-platform map  -  `.map/cross-platform-map.md`**
-   - Si existe et les changements touchent Rust (`src-tauri/src/`) : mettre à jour `#[cfg]`, `dirs::`, stubs plateforme, coverage matrix.
-   - Si n'existe pas : skip.
+7. **Cross-platform map: `.map/cross-platform-map.md`**
+   - If it exists and the changes touch Rust (`src-tauri/src/`): update `#[cfg]`, `dirs::`, platform stubs, coverage matrix.
+   - If it does not exist: skip.
 
-8. **In-app docs  -  `src-tauri/src/pair/docs/`** (PaiR uniquement)
-   - Skip si le projet n'a pas `src-tauri/src/pair/docs/`.
-   - Si du comportement user-facing a changé (UI, terminal, settings, shortcuts, workflow) : grep les doc files, mettre à jour EN + FR en sync.
+8. **In-app docs: `src-tauri/src/pair/docs/`** (PaiR only)
+   - Skip if the project has no `src-tauri/src/pair/docs/`.
+   - If user-facing behavior changed (UI, terminal, settings, shortcuts, workflow): grep the doc files, update EN + FR in sync.
 
-9. **Agents template  -  `src-tauri/src/pair/agents_template.md`** (PaiR uniquement)
-   - Skip si absent.
-   - Si le code CLI Rust a changé (`src-tauri/src/bin/pair.rs`, `src-tauri/src/pair/*.rs`, `src-tauri/src/commands/*.rs`) : comparer `pair --help` (et subcommand `--help`) contre le template, aligner flags/subcommands/enum values.
-   - Critique : ce template est déployé à chaque client project  -  drift = doc périmée partout.
+9. **Agents template: `src-tauri/src/pair/agents_template.md`** (PaiR only)
+   - Skip if absent.
+   - If the Rust CLI code changed (`src-tauri/src/bin/pair.rs`, `src-tauri/src/pair/*.rs`, `src-tauri/src/commands/*.rs`): compare `pair --help` (and subcommand `--help`) against the template, align flags/subcommands/enum values.
+   - Critical: this template is deployed to every client project - drift = stale docs everywhere.
+
+9bis. **Memory size check** (non-blocking)
+   - Run `python3 ~/.claude/scripts/check-memory-size.py` (no `--strict`, writes nothing). Skip silently if the script is absent.
+   - If a line is `ALERTE` or `DEPASSE`, flag it in the Summary with one sentence proposing a compaction session (decided by the user, never automatic). Otherwise say nothing.
 
 10. **Summary**
-    - Récap : code fixes, tests ajoutés (avec count), maps updated (quelles sections), in-app docs (quelles pages EN/FR), agents template (si PaiR).
-    - Si rien à updater : le dire, ne pas inventer de travail.
+    - Recap: code fixes, tests added (with count), maps updated (which sections), in-app docs (which EN/FR pages), agents template (if PaiR).
+    - If nothing to update: say so, do not invent work.
 
 ## Notes
 
-- Lancer **avant** `/pair-review-to-commit`  -  c'est le quality gate, pas le commit step.
-- Ne pas committer, ne pas lancer le dev server.
-- Focus sur ce qui a changé  -  ne pas auditer tout le codebase.
-- `$ARGUMENTS` optionnel pour limiter le scope.
+- Run **before** `/pair-review-to-commit` - this is the quality gate, not the commit step.
+- Do not commit, do not start the dev server.
+- Focus on what changed - do not audit the whole codebase.
+- `$ARGUMENTS` optional to limit the scope.

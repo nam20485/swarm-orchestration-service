@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# pair-template: 0.47.0 prod
+# pair-template: 0.55.0 prod
 """
-Test project  -  universal test runner for Claude Code sessions.
+Test project - universal test runner for Claude Code sessions.
 
 Auto-detects project type and runs the appropriate test suites.
 Captures output and returns a compact summary to minimize token usage.
@@ -229,42 +229,41 @@ def strip_ansi(text: str) -> str:
     return re.sub(r'\x1b\[[0-9;]*m', '', text)
 
 
+def parse_vitest_counts(line: str, label: str):
+    """Parse a Vitest summary line in any segment order, e.g.
+    `Tests  3 failed | 417 passed | 2 skipped (422)`. Returns None if `label` is absent."""
+    m = re.match(rf"\s*{label}\s+(.*\(\d+\))\s*$", line)
+    if not m:
+        return None
+    body = m.group(1)
+    counts = {k: int(n) for n, k in re.findall(r"(\d+) (failed|passed|skipped|todo)", body)}
+    counts["total"] = int(re.search(r"\((\d+)\)\s*$", body).group(1))
+    return counts
+
+
 def parse_vitest_output(output: str) -> dict:
     """Parse Vitest output to extract test counts and failures."""
     output = strip_ansi(output)
     passed = 0
     failed = 0
+    skipped = 0
     total = 0
     files = 0
     failures = []
 
     for line in output.split("\n"):
-        # Test Files  10 passed (10)
-        m = re.search(r"Test Files\s+(\d+) passed", line)
-        if m:
-            files = int(m.group(1))
+        # Test Files  1 failed | 41 passed (42)
+        c = parse_vitest_counts(line, "Test Files")
+        if c:
+            files = c["total"]
 
-        # Tests  215 passed (215)
-        m = re.search(r"Tests\s+(?:(\d+) failed[^|]*\|\s*)?(\d+) passed\s*\((\d+)\)", line)
-        if m:
-            failed = int(m.group(1)) if m.group(1) else 0
-            passed = int(m.group(2))
-            total = int(m.group(3))
-
-        # Also catch simpler format: Tests  215 passed (215)
-        if total == 0:
-            m = re.search(r"Tests\s+(\d+) passed\s*\((\d+)\)", line)
-            if m:
-                passed = int(m.group(1))
-                total = int(m.group(2))
-
-        # Catch failures: Tests  3 failed | 212 passed (215)
-        if total == 0:
-            m = re.search(r"Tests\s+(\d+) failed\s*\|\s*(\d+) passed\s*\((\d+)\)", line)
-            if m:
-                failed = int(m.group(1))
-                passed = int(m.group(2))
-                total = int(m.group(3))
+        # Tests  3 failed | 417 passed | 2 skipped (422)
+        c = parse_vitest_counts(line, "Tests")
+        if c:
+            failed = c.get("failed", 0)
+            passed = c.get("passed", 0)
+            skipped = c.get("skipped", 0) + c.get("todo", 0)
+            total = c["total"]
 
         # FAIL tests/utils/foo.test.ts > suite > test name
         m = re.match(r"\s*(?:×|✗|FAIL)\s+(.+)", line)
@@ -274,11 +273,14 @@ def parse_vitest_output(output: str) -> dict:
     summary = f"{passed} passed"
     if failed > 0:
         summary = f"{failed} failed, {passed} passed"
+    if skipped > 0:
+        summary += f", {skipped} skipped"
     summary += f" ({total} total, {files} files)"
 
     return {
         "passed": passed,
         "failed": failed,
+        "skipped": skipped,
         "total": total,
         "files": files,
         "failures": failures,

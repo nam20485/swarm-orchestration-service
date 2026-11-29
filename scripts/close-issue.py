@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# pair-template: 0.47.0 prod
+# pair-template: 0.55.0 prod
 """
 Close a PaiR issue with commit summary and optional Redmine/GitHub integration.
 
@@ -87,13 +87,13 @@ def get_project_root() -> Path:
 
 
 def get_commits() -> str:
-    """Get recent commit subjects (oneline)  -  used for the PaiR comment + footer."""
+    """Get recent commit subjects (oneline) - used for the PaiR comment + footer."""
     rc, output = run_cmd(["git", "log", "--oneline", "-10"])
     return output
 
 
 def get_commit_messages() -> str:
-    """Get recent commit messages WITH bodies  -  the material Claude reworks into
+    """Get recent commit messages WITH bodies - the material Claude reworks into
     the Redmine summary (the explanatory text already written at /pair-review-to-commit).
     """
     rc, output = run_cmd(
@@ -107,7 +107,7 @@ def add_commit_comment(issue_id: str, commits: str, cli: str = "pair") -> bool:
     comment = f"## Commits\n\n{commits}"
     rc, output = run_cmd([cli, "comments", "add", issue_id, comment])
     if rc != 0:
-        print(f"  Comment added with commit summary", file=sys.stderr)
+        print(f"  Failed to add comment: {output}", file=sys.stderr)
         return False
     print(f"  Comment added with commit summary")
     return True
@@ -115,8 +115,11 @@ def add_commit_comment(issue_id: str, commits: str, cli: str = "pair") -> bool:
 
 def close_pair_issue(issue_id: str, cli: str = "pair") -> bool:
     """Close the PaiR issue (removes 'reopened' label if present)."""
-    # Remove 'reopened' label before closing (silently ignore if not present)
-    run_cmd([cli, "update", issue_id, "--remove-label", "reopened"])
+    # Remove 'reopened' label before closing: pair only has --set-labels (replace all)
+    labels = get_labels(issue_id, cli=cli)
+    if "reopened" in labels:
+        kept = ",".join(label for label in labels if label != "reopened")
+        run_cmd([cli, "update", issue_id, "--set-labels", kept])
     rc, output = run_cmd([cli, "close", issue_id])
     if rc != 0:
         print(f"  Failed to close issue: {output}", file=sys.stderr)
@@ -125,7 +128,21 @@ def close_pair_issue(issue_id: str, cli: str = "pair") -> bool:
     return True
 
 
-def get_external_ref(issue_id: str, cli: str = "br") -> str | None:
+def get_labels(issue_id: str, cli: str = "pair") -> list[str]:
+    """Get the labels of a PaiR issue (empty list on error)."""
+    rc, output = run_cmd([cli, "show", issue_id, "--json"])
+    if rc != 0:
+        return []
+    try:
+        data = json.loads(output)
+        if isinstance(data, list) and len(data) > 0:
+            data = data[0]
+        return list(data.get("labels") or []) if isinstance(data, dict) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def get_external_ref(issue_id: str, cli: str = "pair") -> str | None:
     """Get external_ref from PaiR issue."""
     rc, output = run_cmd([cli, "show", issue_id, "--json"])
     if rc != 0:
@@ -141,7 +158,7 @@ def get_external_ref(issue_id: str, cli: str = "br") -> str | None:
     return None
 
 
-def get_last_comment(issue_id: str, cli: str = "br") -> str:
+def get_last_comment(issue_id: str, cli: str = "pair") -> str:
     """Get the last comment from a PaiR issue (commit summary)."""
     rc, output = run_cmd([cli, "comments", issue_id, "--json"])
     if rc != 0:
@@ -386,6 +403,11 @@ def main():
     )
 
     args = parser.parse_args()
+
+    # Tag the journal entries written by the pair CLI with the Claude transcript session (pair-0d3q),
+    # so crew-stats.py can attribute closed tickets to a session. Subprocesses inherit the environment.
+    if os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        os.environ.setdefault("PAIR_AGENT_SESSION", os.environ["CLAUDE_CODE_SESSION_ID"])
     issue_id = args.issue_id
     project_root = get_project_root()
 
@@ -545,7 +567,7 @@ def main():
             print(f"\n  GitHub #{github_number} linked")
 
             # Always emit JSON for Claude to handle comment drafting + validation
-            # Never auto-comment  -  the user must review and approve the comment first
+            # Never auto-comment - the user must review and approve the comment first
             commit_summary = get_last_comment(issue_id, cli=args.cli)
             github_data = {
                 "github_number": github_number,

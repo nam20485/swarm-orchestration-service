@@ -1,69 +1,78 @@
 ---
 pair-skill: true
-pair-version: 0.47.0
-pair-template: 0.47.0 prod
+pair-version: 0.55.0
+pair-template: 0.55.0 prod
 ---
 # Run PaiR Issue
 
 Launch and work on an issue from the PaiR issue tracker.
 
-> Syntaxe `pair` CLI : voir `.pair/AGENTS.md` **à la racine du projet courant** (chemin relatif, varie par projet).
+**Output language**: talk to the user in French (questions, plan, progress, PaiR comments).
+
+> `pair` CLI syntax: see `.pair/AGENTS.md` **at the root of the current project** (relative path, varies per project).
 
 ## Input
 
-$ARGUMENTS - The issue ID to work on (e.g., `pair-1a2b`)  -  OPTIONAL
+$ARGUMENTS - The issue ID to work on (e.g., `pair-1a2b`) - OPTIONAL
 
 ## Tasks
 
 1. **Get the issue ID**
-   - Si `$ARGUMENTS` fourni, l'utiliser.
-   - Sinon : lister les issues ouvertes (`pair list -s open`) et laisser l'utilisateur choisir via `AskUserQuestion`.
+   - If `$ARGUMENTS` is provided, use it.
+   - Otherwise: list open issues (`pair list -s open`) and let the user choose with `pair ask` (one option per issue).
 
-2. **Fetch issue + set in_progress** (peut tourner en parallèle avec step 3)
-   - Récupérer les détails (garder l'ID pour step 10).
-   - Passer le statut en `in_progress`.
-   - **Epic parent propagation** : si `parent` est un epic en `open`, le passer en `in_progress` aussi.
+2. **Fetch issue + set in_progress** (can run in parallel with step 3)
+   - Fetch the details (keep the ID for step 11).
+   - Set the status to `in_progress`.
+   - **Epic parent propagation**: if `parent` is an epic in `open`, set it to `in_progress` too.
 
 3. **Check for child issues**
-   - Via `pair show --json`, parser les children. S'il y en a, les enchaîner séquentiellement dans step 7.
+   - Via `pair show --json`, parse the children. If there are any, chain them sequentially in step 8.
 
 4. **Analyze**
    - Title, description, labels, priority.
-   - Attachments dans `.pair/attachments/{short-id}/` (extensions supportées : voir AGENTS.md).
-   - `external-ref` pour liens Redmine/GitHub (pas de file paths  -  les attachments sont filesystem-only).
+   - Attachments in `.pair/attachments/{short-id}/` (supported extensions: see AGENTS.md).
+   - `external-ref` for Redmine/GitHub links (no file paths: attachments are filesystem-only).
 
-5. **MANDATORY  -  Read codebase maps before any source exploration**
+5. **MANDATORY: Read codebase maps before any source exploration**
 
-   Si `.map/` existe à la racine du projet :
-   - **Toujours** lire `codebase-map.md`. S'il s'agit d'un index renvoyant vers des sous-cartes (`.map/codebase/`), lire l'index PUIS la seule sous-carte du domaine concerné : charger les autres coûte des milliers de tokens sans rien apporter.
-   - `reactivity-map.md` si l'issue touche UI/state/computed/watchers (index puis la sous-carte du domaine, comme ci-dessus).
-   - `consumption-map.md` si elle touche performance/polling/memory.
-   - `cross-platform-map.md` si comportement OS-spécifique.
+   If `.map/` exists at the project root:
+   - **Always** read `codebase-map.md`. If it is an index pointing to sub-maps (`.map/codebase/`), read the index THEN only the sub-map of the relevant domain: loading the others costs thousands of tokens for nothing.
+   - `reactivity-map.md` if the issue touches UI/state/computed/watchers (index then the domain sub-map, as above).
+   - `consumption-map.md` if it touches performance/polling/memory.
+   - `cross-platform-map.md` if behavior is OS-specific.
 
-   Les maps sont la source de vérité  -  lues une fois, pas re-vérifiées via grep.
+   Maps are the source of truth: read once, not re-verified via grep.
 
-6. **Enter Plan Mode  -  discipline d'exploration**
-   - **Grep avant Read** : localiser les symboles via `Grep -n`, jamais scanner par Read intégral.
-   - **Read borné** : `offset` + `limit` pour les fichiers > 200 lignes.
-   - **Pas d'Explore agent** pour < 15 fichiers déjà identifiés (inutile et coûteux).
-   - Attacher le plan à l'issue en commentaire (pas dans `.claude/plans/`).
-   - Attendre l'approbation user avant d'implémenter.
+6. **Triage** (bug issues, or any issue describing a bug)
+   - Before planning a fix, check whether it is **already fixed**: `git log` (keywords, issue ID, `external-ref`) and the current code.
+   - Check whether the reported behavior is **intended**: code, tests, specs, maps.
+   - Report the verdict to the user with evidence (commit sha or `file:line`):
+     - **Already fixed / intended** → propose the closing comment (plus the Redmine note if `external-ref`), no code change.
+     - **Real bug** → continue; the plan starts with a failing repro test.
 
-7. **Execute** (après approbation du plan)
-   - Pour chaque child : passer `in_progress` avant, `close` après.
-   - Suivre les conventions du CLAUDE.md projet.
+7. **Enter Plan Mode: exploration discipline**
+   - **Grep before Read**: locate symbols via `Grep -n`, never scan with a full Read.
+   - **Bounded Read**: `offset` + `limit` for files > 200 lines.
+   - **No Explore agent** for < 15 already-identified files (useless and costly).
+   - Attach the plan to the issue as a comment (not in `.claude/plans/`).
+   - Wait for user approval before implementing.
 
-8. **Progress comments** (optionnel, pour tâches longues)
-   - Ajouter un commentaire `pair` avec le résumé d'avancement.
+8. **Execute** (after plan approval)
+   - For each child: set `in_progress` before, `close` after.
+   - Follow the project CLAUDE.md conventions.
 
-9. **Verify build** (optionnel  -  demander via `AskUserQuestion`)
-   - Si oui : `python3 ~/.claude/scripts/build-project.py`. Fix les erreurs avant de fermer.
+9. **Progress comments** (optional, for long tasks)
+   - Add a `pair` comment with the progress summary.
 
-10. **Close**
-    - `/pair-close-issue <id>`  -  automatique après `/pair-review-to-commit`, ne pas attendre un rappel user.
+10. **Verify build** (optional, ask with `pair ask`)
+    - If yes: `python3 ~/.claude/scripts/build-project.py`. Fix errors before closing.
+
+11. **Close**
+    - `/pair-close-issue <id>`: automatic after `/pair-review-to-commit`, do not wait for a user reminder.
 
 ## Notes
 
-- Toujours passer par `/pair-review-to-commit` pour les commits (jamais `git commit` direct).
-- `.pair/` et code → commits séparés.
-- Epic parent : si tous les children sont fermés, proposer de fermer l'epic (géré côté `/pair-close-issue`).
+- Always go through `/pair-review-to-commit` for commits (never a direct `git commit`).
+- Never stage `.pair/` in a code commit (safeguard: the tracker lives in its own worktree).
+- Epic parent: if all children are closed, propose closing the epic (handled by `/pair-close-issue`).

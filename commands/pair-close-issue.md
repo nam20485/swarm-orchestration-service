@@ -1,13 +1,15 @@
 ---
 pair-skill: true
-pair-version: 0.47.0
-pair-template: 0.47.0 prod
+pair-version: 0.55.0
+pair-template: 0.55.0 prod
 ---
 # Close PaiR Issue with Commit Summary
 
-Fermer une issue PaiR avec résumé des commits et mise à jour Redmine/GitHub optionnelle.
+Close a PaiR issue with a commit summary and optional Redmine/GitHub update.
 
-> Syntaxe `pair` CLI : voir `.pair/AGENTS.md` **à la racine du projet courant** (chemin relatif, varie par projet).
+**Output language**: talk to the user in French. The `AskUserQuestion` texts below are user-facing and stay in French, verbatim.
+
+> `pair` CLI syntax: see `.pair/AGENTS.md` **at the root of the current project** (relative path, varies per project).
 
 ## Input
 
@@ -19,9 +21,9 @@ $ARGUMENTS - Issue ID (e.g., pair-ab12)
    - Ensure an issue ID is provided in `$ARGUMENTS`.
    - If no ID provided, ask the user for the issue ID.
 
-**1.5. Parent guard  -  inventory children before closing any issue with children**
+**1.5. Parent guard: inventory children before closing any issue with children**
 
-   This rule applies to **any issue that has children** (epic, campaign, spec, or any parent issue)  -  not just type `epic`.
+   This rule applies to **any issue that has children** (epic, campaign, spec, or any parent issue), not just type `epic`.
 
    Before running the close script, fetch the issue: `pair show <id> --json`. Inspect `children`:
    - Run `pair children <id>` to list them (if `pair show` doesn't already include them).
@@ -30,9 +32,9 @@ $ARGUMENTS - Issue ID (e.g., pair-ab12)
      - Header: "Parent"
      - Question: "Le ticket <id> a N enfant(s) non terminé(s). Que faire ?"
      - Options:
-       1. `Fermer parent + enfants`  -  "Cascade-close: ferme tous les enfants un par un, puis le parent"
-       2. `Fermer parent seul`  -  "Laisse les enfants ouverts, ferme uniquement le parent"
-       3. `Annuler`  -  "Ne rien fermer"
+       1. `Fermer parent + enfants` - "Cascade-close: ferme tous les enfants un par un, puis le parent"
+       2. `Fermer parent seul` - "Laisse les enfants ouverts, ferme uniquement le parent"
+       3. `Annuler` - "Ne rien fermer"
    - **If "Fermer parent + enfants"**: loop `/pair-close-issue <child-id>` (this same skill, recursive) on each unfinished child, sequentially. Each call preserves the full workflow per child (Redmine/GitHub sync, commit summary, version question). Only after all children are closed, proceed to step 2 for the parent itself.
    - **If "Fermer parent seul"**: proceed to step 2 directly.
    - **If "Annuler"**: stop, output "Fermeture annulée" and exit.
@@ -59,25 +61,25 @@ $ARGUMENTS - Issue ID (e.g., pair-ab12)
    Parse the JSON: `redmine_id`, `redmine_default_version`, `local_version`, `available_versions`, `needs_interaction`, `resolved_version`, `commit_summary`, `commit_messages`.
 
    **3a. Resolve the target version**
-   - If `needs_interaction` is `false`: use `resolved_version` directly  -  **do NOT ask the user** (this is the `skip_version_question=true` auto path).
+   - If `needs_interaction` is `false`: use `resolved_version` directly. **Do NOT ask the user** (this is the `skip_version_question=true` auto path).
    - If `needs_interaction` is `true`: build **one** AskUserQuestion:
      - Header: "Version"
      - Question: "Quelle version cible pour Redmine #<redmine_id> ?"
      - Options (up to 4, prioritized in this order, max 4 total):
        1. `{redmine_default_version} (défaut Redmine)` - if available and in `available_versions`
-       2. `{local_version}` - if different from redmine_default_version and still in `available_versions` (skip otherwise  -  it's likely obsolete)
+       2. `{local_version}` - if different from redmine_default_version and still in `available_versions` (skip otherwise, it's likely obsolete)
        3. Up to 2 additional versions from `available_versions`, picked newest-first (natural sort descending) and excluding any already listed
        4. (User can always type "Other" for a custom version)
-     - **Fallback** : if `available_versions` is empty (Redmine API unavailable), use the legacy options  -  `redmine_default_version`, `local_version`, and `Toujours {best_version}`  -  and let the user type a custom label via "Other".
+     - **Fallback**: if `available_versions` is empty (Redmine API unavailable), use the legacy options (`redmine_default_version`, `local_version`, and `Toujours {best_version}`) and let the user type a custom label via "Other".
      - **Note**: Only propose versions that are in `available_versions` (open status on Redmine). A locked/obsolete stored default must not be offered blindly.
 
    **3b. Build the explanatory summary FROM the commit message(s)** (always, no validation step)
 
-   The commit body written at `/pair-review-to-commit` already explains what was done  -  **reuse it, do not re-analyze the issue from scratch**. Derive the `--summary` from `commit_messages` (full subjects + bodies of the commits closing this issue):
-   - Take the body of the relevant commit(s), strip the conventional-commit prefix (`type(scope):`), and lightly rework it into a **formal, concise** closure note (FR) that reads as an answer to the bug  -  not as a git log.
-   - If the commit body already reads well as-is, keep it nearly verbatim. Only remâcher (reword) where the git phrasing doesn't fit a Redmine reader.
+   The commit body written at `/pair-review-to-commit` already explains what was done. **Reuse it, do not re-analyze the issue from scratch.** Derive the `--summary` from `commit_messages` (full subjects + bodies of the commits closing this issue):
+   - Take the body of the relevant commit(s), strip the conventional-commit prefix (`type(scope):`), and lightly rework it into a **formal, concise** closure note (FR) that reads as an answer to the bug, not as a git log.
+   - If the commit body already reads well as-is, keep it nearly verbatim. Only reword where the git phrasing doesn't fit a Redmine reader.
    - Multiple commits → merge their bodies into a coherent note ("On a corrigé A, B et C"). Call out a specific point only if the commit body did.
-   - No "commit #N" phrasing. The raw oneline commits are appended automatically as a footer by the script  -  no need to repeat them.
+   - No "commit #N" phrasing. The raw oneline commits are appended automatically as a footer by the script, no need to repeat them.
 
 4. **Close Redmine with the resolved version + drafted summary**
 
@@ -88,7 +90,7 @@ $ARGUMENTS - Issue ID (e.g., pair-ab12)
    python3 ~/.claude/scripts/close-issue.py <issue-id> --close-redmine --version "<version>" --summary "<prose>" [--always] --cli pair
    ```
 
-   > **Champ "Verification"** : la fermeture passe le bug en "To be tested" (5), donc `redmine-api.py` pose automatiquement le champ perso "Verification" sur sa valeur par défaut (`verification_default`, fallback QA) si `verification_field_id` est configuré dans `.redmine.json`. `close-issue.py` n'expose pas d'override : pour forcer `Dev`, utiliser `/update-redmine-bug <redmine-id> verification=Dev` en direct.
+   > **"Verification" field**: closing moves the bug to "To be tested" (5), so `redmine-api.py` automatically sets the "Verification" custom field to its default value (`verification_default`, fallback QA) if `verification_field_id` is configured in `.redmine.json`. `close-issue.py` exposes no override: to force `Dev`, use `/update-redmine-bug <redmine-id> verification=Dev` directly.
 
 5. **If the output contains `GITHUB_JSON:`**
 
@@ -130,10 +132,21 @@ $ARGUMENTS - Issue ID (e.g., pair-ab12)
    ```
 
 7. **Epic parent auto-close**
-   Après fermeture, vérifier si l'issue a un parent epic. Si c'est le cas et que **tous ses children sont fermés**, proposer à l'utilisateur : `/pair-close-issue <parent-id>`. Sinon, laisser le parent en `in_progress`.
+   After closing, check whether the issue has an epic parent. If so and **all its children are closed**, propose to the user: `/pair-close-issue <parent-id>`. Otherwise, leave the parent `in_progress`.
 
-8. **Display summary**
-   Show confirmation of what was done (PaiR issue closed, Redmine updated if applicable, GitHub commented/closed if applicable, epic parent closed if applicable).
+8. **Display the final recap** (always the last thing shown)
+   One fixed block, so the user never has to guess what happened:
+
+   | Step | Value |
+   |---|---|
+   | Commit | hash (files) |
+   | Push | done (tracker `a..b`, then code `a..b`) or **not done yet** |
+   | MR | number + conflicts, or "none" |
+   | Tickets | PaiR closed, parent left open / closed |
+   | Redmine / GitHub | note posted, **FAILED** (+ the text to post manually), or "no link" |
+
+   - A step that did not happen is written out explicitly ("not done yet", "FAILED"), never omitted.
+   - When chained from `/pair-review-to-commit`, this block covers the commit too: it is the only recap shown.
 
 ## Special flags
 
@@ -153,8 +166,8 @@ $ARGUMENTS - Issue ID (e.g., pair-ab12)
 /pair-close-issue pair-ab12
 ```
 
-Flux possibles (selon config et liens détectés) :
-- **Auto** (`skip_version_question=true`) : aucune question à l'utilisateur ; Claude drafte le résumé explicatif et fait le 2e appel avec `resolved_version`.
-- **Version interactive** : Claude pose 1 question sur la version cible, drafte le résumé, puis 2e appel script.
-- **Avec GitHub** : Claude lit l'issue GitHub, draft un comment, demande validation (Envoyer tel quel / Modifier / Ignorer), puis propose de fermer l'issue.
-- **Dual Redmine + GitHub** : les deux JSON peuvent apparaître simultanément  -  traiter séquentiellement (Redmine d'abord, GitHub après).
+Possible flows (depending on config and detected links):
+- **Auto** (`skip_version_question=true`): no question to the user; Claude drafts the explanatory summary and makes the 2nd call with `resolved_version`.
+- **Interactive version**: Claude asks 1 question about the target version, drafts the summary, then 2nd script call.
+- **With GitHub**: Claude reads the GitHub issue, drafts a comment, asks for validation (Envoyer tel quel / Modifier / Ignorer), then proposes closing the issue.
+- **Dual Redmine + GitHub**: both JSON can appear at the same time. Handle sequentially (Redmine first, GitHub after).
