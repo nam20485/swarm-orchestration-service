@@ -80,7 +80,7 @@ Every knob is an environment variable parsed in
 | `WEBHOOK_EVENTS_KEEPALIVE` | `15` | idle seconds before the SSE stream emits a keepalive comment (must be positive) |
 | `WEBHOOK_EVENTS_MAXLEN` | `1000` | event ring-buffer capacity — the `GET /events` replay window (every ACP `session/update` kind is an event) |
 | `WEBHOOK_EVENTS_LOG_ENABLED` | `true` | durable event tail — JSONL under `ACP_TRACE_ROOT` (`<run_id>/events.jsonl` + rotated global tail), read back via `GET /runs`; independent of `ACP_TRACE_ENABLED` |
-| `WEBHOOK_ROUTE_PROBE_URL` | *(empty)* | public origin in front of the listener (e.g. the tailscale funnel host) — when set, `GET <origin>/health` is fetched through the whole route on a timer and a route that does not answer 200 is logged on every probe; empty disables the probe |
+| `WEBHOOK_ROUTE_PROBE_URL` | *(empty)* | public origin in front of the listener (e.g. the tailscale funnel host) — when set, `GET <origin>/health` is fetched directly (proxy and CA variables from the environment are ignored) through the whole route on a timer, and a route that does not answer 200 is logged on every probe; empty disables the probe |
 | `WEBHOOK_ROUTE_PROBE_INTERVAL` | `300` | seconds between route probes (must be positive) |
 | `ACP_ENABLED` | `true` | drive opencode over ACP per envelope; `false` keeps the queue-consumer placeholder (no agent sessions) |
 | `ACP_OPENCODE_BIN` | PATH, then `~/.opencode/bin/opencode` | opencode binary location |
