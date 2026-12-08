@@ -4,6 +4,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # GitHub webhook payloads are capped at 25 MB.
 _DEFAULT_MAX_BODY_BYTES = 25 * 1024 * 1024
@@ -135,6 +136,14 @@ class Settings:
     # root-level tail for pre-envelope webhook events). Own flag on purpose
     # — independent of ACP_TRACE_ENABLED; retention rides ACP_TRACE_KEEP_RUNS.
     events_log_enabled: bool = True
+    # --- Public route probe ---
+    # Public origin in front of this listener (tailscale funnel -> host :80
+    # -> listener). Empty = no probe. When set, GET <origin>/health is fetched
+    # every route_probe_interval seconds through that whole route: the
+    # listener cannot otherwise see that the route in front of it died (a
+    # lost funnel config and a stopped proxy container each went unnoticed).
+    route_probe_url: str = ""
+    route_probe_interval: float = 300.0
     # --- ACP host (Phase 2) ---
     acp_enabled: bool = True
     # Empty → resolve via PATH, then ~/.opencode/bin/opencode.
@@ -278,6 +287,28 @@ class Settings:
         if events_maxlen < 1:
             raise ValueError("WEBHOOK_EVENTS_MAXLEN must be at least 1.")
 
+        route_probe_url = os.environ.get("WEBHOOK_ROUTE_PROBE_URL", "").strip()
+        route_probe_url = route_probe_url.rstrip("/")
+        if route_probe_url:
+            parts = urlsplit(route_probe_url)
+            if (
+                parts.scheme not in ("http", "https")
+                or not parts.netloc
+                or parts.path
+                or parts.query
+                or parts.fragment
+            ):
+                raise ValueError(
+                    "WEBHOOK_ROUTE_PROBE_URL must be an http(s) origin without a "
+                    "path, e.g. https://host.example."
+                )
+
+        route_probe_interval = float(
+            os.environ.get("WEBHOOK_ROUTE_PROBE_INTERVAL", "300")
+        )
+        if route_probe_interval <= 0:
+            raise ValueError("WEBHOOK_ROUTE_PROBE_INTERVAL must be a positive number.")
+
         harness_log_level = (
             os.environ.get("ACP_HARNESS_LOG_LEVEL", "info").strip().lower() or "info"
         )
@@ -306,6 +337,8 @@ class Settings:
             events_keepalive=events_keepalive,
             events_maxlen=events_maxlen,
             events_log_enabled=_env_bool("WEBHOOK_EVENTS_LOG_ENABLED", True),
+            route_probe_url=route_probe_url,
+            route_probe_interval=route_probe_interval,
             acp_enabled=_env_bool("ACP_ENABLED", True),
             acp_opencode_bin=acp_opencode_bin,
             acp_frozen_client_dir=frozen_client_dir,
