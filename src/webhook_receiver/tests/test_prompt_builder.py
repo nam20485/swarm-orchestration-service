@@ -163,11 +163,12 @@ class TestMapContracts:
 
     def test_merge_readiness_verifier_protocol_present(self) -> None:
         # Decision 14 (owner 2026-11-20): the merging session does not
-        # self-certify — two independent verifier subagents run the
-        # explicit checklist and report raw command output as evidence;
-        # merge requires their agreement plus the mechanical gate.
+        # self-certify — two independent verifiers run the explicit
+        # checklist and report raw command output as evidence; merge
+        # requires their agreement plus the mechanical gate. Decision 15
+        # (2026-12-07): they are child sessions the session waits for.
         p = norm(build_orchestration_prompt(make_info("implementation:complete")))
-        assert "TWO independent verifier subagents" in p
+        assert "TWO independent verifiers (separate from the code reviewers)" in p
         assert "RAW command output as evidence" in p
         assert "merge only when both verifiers agree" in p
         # the explicit checklist, spelled out
@@ -175,6 +176,38 @@ class TestMapContracts:
         assert "check-runs" in p
         assert "conclusion=SUCCESS" in p
         assert "checks on an older SHA are stale" in p
+
+    def test_reviewers_and_verifiers_are_waited_for_in_turn(self) -> None:
+        # Decision 15 (2026-12-07): since opencode 2.3.2 the `subagent`
+        # tool is always-background — run 887ac22c started its reviewers
+        # with it and ended its turn 80 seconds later. Reviewers and
+        # verifiers are child sessions started from `execute` with
+        # agent(), which waits for them and returns their results.
+        p = norm(build_orchestration_prompt(make_info("implementation:complete")))
+        # the row names the mechanism and the worker types; allSettled so a
+        # failed child costs only its own result (review of PR #68)
+        assert "ONE `execute` call, `Promise.allSettled` over" in p
+        assert "a failed child costs only its own result — rerun that child, not the group" in p
+        assert '`Promise.all` over' not in p
+        assert 'agent(task, { agent: "swarm-reviewer", schema, label })' in p
+        assert '`agent: "swarm-verifier"`' in p
+        # a review comment needs a diff anchor; findings outside the diff
+        # have a stated fallback
+        assert "`commit_id`, a `path` and a `line` that is part of the diff" in p
+        assert '`subject_type: "file"` comment on its file' in p
+        # …and a file comment is accepted only for a file the PR changed
+        assert "whose file is not among the PR's changed" in p
+        assert "go into ONE comment on the PR as a whole" in p
+        # the standing mechanic forbids the background tool under both of its
+        # names, with its reason, and outranks the agent definitions
+        assert "start ONLY from the `execute` tool" in p
+        assert "never with the `subagent` tool (named `task` in agent definitions)" in p
+        assert "overrides any agent definition or rule that says to spawn workers through that tool" in p
+        # the waiting execute call is not a command under the one-minute rule
+        assert "not a command under the one-minute rule" in p
+        # the always-background wording must not come back
+        assert "subagent reviewers" not in p
+        assert "verifier subagents" not in p
 
     def test_rollup_verifies_via_ci_not_local_gate(self) -> None:
         # Decision 13 (owner 2026-11-20): epic rollups READ the GitHub

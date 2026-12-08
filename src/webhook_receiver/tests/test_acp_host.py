@@ -392,6 +392,22 @@ class TestRunHappyPath:
         (_, _, _, _, env) = calls[0]
         assert env["PAIR_NOTIFY"] == "0"
 
+    def test_spawns_with_codemode_agents_even_when_parent_disables_it(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        # Decision 15: the map starts its reviewers and verifiers through
+        # agent(), which exists only behind this flag — the dangerous shape
+        # is a parent that switched it off for interactive use.
+        monkeypatch.setenv("OPENCODE_FLAGS", "-codemode_agents")
+        cfg = make_settings(tmp_path)
+        conn, proc, calls = FakeConn(), FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+
+        asyncio.run(AcpHost(cfg, EventStore()).run(make_info()))
+
+        (_, _, _, _, env) = calls[0]
+        assert env["OPENCODE_FLAGS"] == "codemode_agents"
+
     def test_prompt_derived_from_envelope(self, tmp_path, monkeypatch) -> None:
         cfg = make_settings(tmp_path)
         conn, proc, calls = FakeConn(), FakeProc(), []
@@ -1409,12 +1425,16 @@ class TestBuildSessionEnv:
         monkeypatch.setenv("OS_WEBHOOK_SECRET", "fake-secret-for-testing")
         monkeypatch.setenv("PAIR_NOTIFY", "1")
         monkeypatch.setenv("SOME_INHERITED_VARIABLE", "rides-along")
+        monkeypatch.setenv("OPENCODE_FLAGS", "-codemode_agents")
 
         env = build_session_env(make_settings(tmp_path))
 
         assert env["SOME_INHERITED_VARIABLE"] == "rides-along"
         assert "OS_WEBHOOK_SECRET" not in env
         assert env["PAIR_NOTIFY"] == "0"
+        # Decision 15: the map starts child sessions through agent(), which
+        # exists only behind this flag — never left to the inherited value
+        assert env["OPENCODE_FLAGS"] == "codemode_agents"
 
     def test_frozen_mode_is_the_allowlist_plus_the_freeze_overrides(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1426,22 +1446,29 @@ class TestBuildSessionEnv:
         monkeypatch.setenv("OPENCODE_CONFIG_DIR", "/inherited")
         monkeypatch.setenv("OPENCODE_DISABLE_AUTOUPDATE", "0")
         monkeypatch.setenv("PAIR_NOTIFY", "1")
+        monkeypatch.setenv("OPENCODE_FLAGS", "todo")
         bundle = tmp_path / "acp" / "2.4.3"
 
         env = build_session_env(self._frozen_settings(tmp_path, bundle))
 
         assert env["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
         assert env["OPENCODE_CONFIG_DIR"] == str(bundle / "config")
+        assert env["OPENCODE_FLAGS"] == "codemode_agents"
         assert env["PAIR_NOTIFY"] == "0"
         assert env["Z_AI_API_KEY"] == "fake-zai-key-for-testing"
         assert env["PATH"] == os.environ["PATH"]
         assert "AN_UNRELATED_PERSONAL_TOKEN" not in env
         assert "OS_WEBHOOK_SECRET" not in env
-        # nothing outside the two allowlists plus the three overrides
+        # nothing outside the two allowlists plus the four overrides
         allowed = (
             set(SESSION_SYSTEM_VARS)
             | set(SESSION_CREDENTIAL_VARS)
-            | {"OPENCODE_DISABLE_AUTOUPDATE", "OPENCODE_CONFIG_DIR", "PAIR_NOTIFY"}
+            | {
+                "OPENCODE_DISABLE_AUTOUPDATE",
+                "OPENCODE_CONFIG_DIR",
+                "OPENCODE_FLAGS",
+                "PAIR_NOTIFY",
+            }
         )
         assert set(env) <= allowed
         # a credential the service was not given is simply absent
@@ -1564,4 +1591,5 @@ class TestFrozenClient:
         assert command == str(binary)
         assert env["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
         assert env["OPENCODE_CONFIG_DIR"] == str(bundle / "config")
+        assert env["OPENCODE_FLAGS"] == "codemode_agents"
         assert "AN_UNRELATED_PERSONAL_TOKEN" not in env
