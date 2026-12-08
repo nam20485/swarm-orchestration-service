@@ -44,6 +44,8 @@ class TestFromEnv:
             "ACP_TRACE_KEEP_RUNS",
             "WEBHOOK_EVENTS_KEEPALIVE",
             "WEBHOOK_EVENTS_MAXLEN",
+            "WEBHOOK_ROUTE_PROBE_URL",
+            "WEBHOOK_ROUTE_PROBE_INTERVAL",
         ):
             monkeypatch.delenv(name, raising=False)
         cfg = Settings.from_env()
@@ -76,6 +78,9 @@ class TestFromEnv:
         # Dashboard SSE (Phase 5).
         assert cfg.events_keepalive == 15.0
         assert cfg.events_maxlen == 1000
+        # Public route probe: off until an origin is configured.
+        assert cfg.route_probe_url == ""
+        assert cfg.route_probe_interval == 300.0
 
     def test_env_overrides(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OS_WEBHOOK_SECRET", "FAKE-WEBHOOK-SECRET-FOR-TESTING")
@@ -107,6 +112,31 @@ class TestFromEnv:
         assert Settings.from_env().events_maxlen == 5000
         monkeypatch.setenv("WEBHOOK_EVENTS_MAXLEN", "0")
         with pytest.raises(ValueError, match="WEBHOOK_EVENTS_MAXLEN"):
+            Settings.from_env()
+
+    def test_route_probe_override_and_validation(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", "FAKE-WEBHOOK-SECRET-FOR-TESTING")
+        monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_INTERVAL", "60")
+        cfg = Settings.from_env()
+        assert cfg.route_probe_url == ""
+        assert cfg.route_probe_interval == 60.0
+        monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_URL", " https://funnel.example/ ")
+        assert Settings.from_env().route_probe_url == "https://funnel.example"
+        for bad in (
+            "funnel.example",
+            "ftp://funnel.example",
+            "https://funnel.example/webhooks/github",
+            "https://funnel.example?x=1",
+            "https://funnel.example:abc",
+        ):
+            monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_URL", bad)
+            with pytest.raises(ValueError, match="WEBHOOK_ROUTE_PROBE_URL"):
+                Settings.from_env()
+        monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_URL", "https://funnel.example")
+        monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_INTERVAL", "0")
+        with pytest.raises(ValueError, match="WEBHOOK_ROUTE_PROBE_INTERVAL"):
             Settings.from_env()
 
 

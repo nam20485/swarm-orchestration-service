@@ -166,6 +166,7 @@ ES modules, which browsers block for `file://` origins.
 | `fallback_model_canary` event + WARNING log | the session's first usage report matches the authless free-tier default (262144-token window, cost 0.0 — the 2026-10-23 incident class): the dispatch clone's stamped root `opencode.json` model pin is not resolving, so the run is on the free endpoint and may die intermittently — check the clone's root `opencode.json` `model` key and the host opencode version (D4 canary; warn-only, the run is not killed) |
 | sandbox mode: envelope fails fast | fail-closed by design when the sandbox API is unreachable — check `SANDBOX_API_URL` and docker; no silent scratch fallback |
 | nothing at all in `/events` | you hit a different instance than the one GitHub delivers to, or the funnel is down (`/health` through the public URL proves the path) |
+| `route` in `/health` is `down`, or repeated `Public webhook route unreachable` WARNINGs | the public route in front of the listener is dead (funnel serve config lost, `webhook-proxy` container stopped, listener not on :8080) and GitHub's deliveries are failing — nothing else reports it; `detail` says what answered. GitHub does not re-send: after the route is back, re-fire by re-adding the trigger label |
 
 ## 8. Operational notes
 

@@ -116,6 +116,7 @@ per-subscriber queue).
 | `acp_policy.py` | fail-closed permission decisions |
 | `sandbox_bridge.py` | SwarmSandbox provisioning + docker-cp materialization |
 | `event_store.py` | ring buffer + SSE subscriber fan-out |
+| `route_probe.py` | timed probe of the public webhook route; state under `route` in `GET /health` |
 | `acp_smoke.py` | manual real-opencode smoke (exit 0 on `end_turn`) |
 | `sandbox_probe.py` | manual live bridge probe against a running API |
 
