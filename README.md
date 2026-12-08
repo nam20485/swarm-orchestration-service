@@ -82,7 +82,7 @@ Every knob is an environment variable parsed in
 | `WEBHOOK_EVENTS_LOG_ENABLED` | `true` | durable event tail — JSONL under `ACP_TRACE_ROOT` (`<run_id>/events.jsonl` + rotated global tail), read back via `GET /runs`; independent of `ACP_TRACE_ENABLED` |
 | `ACP_ENABLED` | `true` | drive opencode over ACP per envelope; `false` keeps the queue-consumer placeholder (no agent sessions) |
 | `ACP_OPENCODE_BIN` | PATH, then `~/.opencode/bin/opencode` | opencode binary location |
-| `ACP_FROZEN_CLIENT_DIR` | *(empty)* | frozen (dispatch-owned) opencode bundle built by [`scripts/freeze-acp-client.ps1`](scripts/freeze-acp-client.ps1): the receiver runs `<dir>/bin/opencode` after checking its SHA-256 against [`acp-client/pin.json`](acp-client/pin.json) before every dispatch, makes `<dir>/config` the only opencode config directory sessions read, disables the binary's own update check, and hands sessions an explicit allowlist of environment variables (`SESSION_SYSTEM_VARS` + `SESSION_CREDENTIAL_VARS` in `config.py`) instead of the inherited environment; mutually exclusive with `ACP_OPENCODE_BIN` |
+| `ACP_FROZEN_CLIENT_DIR` | *(empty)* | frozen (dispatch-owned) opencode bundle built by [`scripts/freeze-acp-client.ps1`](scripts/freeze-acp-client.ps1): the receiver runs `<dir>/bin/opencode` after checking its SHA-256 against [`acp-client/pin.json`](acp-client/pin.json) before every dispatch, makes `<dir>/config` the only **global** opencode config directory sessions read (a clone's own project config still applies), disables the binary's own update check, and hands sessions an explicit allowlist of environment variables (`SESSION_SYSTEM_VARS` + `SESSION_CREDENTIAL_VARS` in `config.py`) instead of the inherited environment; mutually exclusive with `ACP_OPENCODE_BIN` |
 | `ACP_WORKSPACE_ROOT` | `/tmp/swarm-acp-workspaces` | root for per-run session workspaces (the repo itself is never used) |
 | `ACP_CLONE_ROOT` | *(empty)* | when set, the session cwd becomes `<root>/<repo name>` — the launcher-minted checkout of the envelope's repo — instead of a scratch dir; a missing checkout fails the envelope; mutually exclusive with `SANDBOX_ENABLED` (the host refuses to start with both) |
 | `ACP_STEP_TIMEOUT` | `30` | seconds per protocol step (initialize, session open) |
@@ -114,10 +114,19 @@ service's whole environment. Set `ACP_FROZEN_CLIENT_DIR` to the bundle
 [`acp-client/pin.json`](acp-client/pin.json) and they run a byte copy of the
 pinned binary instead (default
 `~/.local/share/swarm-orchestration-service/acp/<version>`), with updates
-disabled, a config directory holding only the committed files (none of the
-operator's plugins or commands), and only the allowlisted environment
-variables. To upgrade opencode: update the pin, obtain that exact binary,
-re-run the script, and point the variable at the new version directory.
+disabled, a global config directory holding only the committed files (none
+of the operator's plugins or commands; a clone's own project config still
+applies), and only the allowlisted environment variables. It is a
+host-deployment feature: the Docker image ships neither the bundle nor
+`acp-client/`, and compose pins `ACP_ENABLED=false`.
+
+To upgrade opencode, do all of it in one maintenance window: update the
+pin, obtain that exact binary, re-run the script, point the variable at the
+new version directory, and restart the receiver. The pin is re-read from
+the checkout on every dispatch, so from the moment a new pin lands there
+every dispatch is refused (`does not match the pin`) until the new bundle
+is built, the variable is repointed and the unit restarted — fail-closed
+by design.
 
 ## Running locally
 

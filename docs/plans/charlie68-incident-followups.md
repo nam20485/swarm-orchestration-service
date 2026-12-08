@@ -122,7 +122,7 @@ binary, disable updates, and freeze the configuration environment as a
 separate copy not shared with the interactive setup.
 `scripts/freeze-acp-client.ps1` builds that copy from `acp-client/pin.json`
 (byte copy of the pinned binary, SHA-256 enforced; `acp-client/config/`
-mirrored as the only opencode config directory sessions read);
+mirrored as the only global opencode config directory sessions read);
 `ACP_FROZEN_CLIENT_DIR` makes the receiver run it with
 `OPENCODE_DISABLE_AUTOUPDATE=1` and an allowlisted session environment, and
 checks the binary against the pin before every dispatch. Giving the opencode
