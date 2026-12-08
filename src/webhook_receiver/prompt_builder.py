@@ -127,8 +127,9 @@ completion, what to do and which label advances the cycle.`
   deduplicated findings as PR review comments yourself, each anchored to
   the head SHA: `gh api repos/<owner>/<repo>/pulls/<n>/comments` with
   `commit_id`, a `path` and a `line` that is part of the diff; a finding
-  outside the diff becomes a `subject_type: "file"` comment on its file,
-  or one comment on the PR as a whole when it names no file; then run
+  outside the diff becomes a `subject_type: "file"` comment on its file;
+  findings that name no file, or whose file is not among the PR's changed
+  files, go into ONE comment on the PR as a whole; then run
   /resolve-pr-comments until unresolved threads = 0 and
   /fix-failing-workflows until checks are green; re-read thread state
   on the head SHA before merging. Before the merge call, run TWO

@@ -195,6 +195,9 @@ class TestMapContracts:
         # have a stated fallback
         assert "`commit_id`, a `path` and a `line` that is part of the diff" in p
         assert '`subject_type: "file"` comment on its file' in p
+        # …and a file comment is accepted only for a file the PR changed
+        assert "whose file is not among the PR's changed" in p
+        assert "go into ONE comment on the PR as a whole" in p
         # the standing mechanic forbids the background tool under both of its
         # names, with its reason, and outranks the agent definitions
         assert "start ONLY from the `execute` tool" in p
