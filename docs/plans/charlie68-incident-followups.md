@@ -115,6 +115,19 @@ later option.
 **Done when.** The receiver logs a clear warning/error on fallback-model
 resolution; a test pins the canary behavior.
 
+**2026-12-07 — pin implemented; the canary-only choice is superseded.** After
+a third harness regression from an unattended binary replacement (2.3.2 made
+the subagent tool always-background, 2026-11-21), the owner directed: pin the
+binary, disable updates, and freeze the configuration environment as a
+separate copy not shared with the interactive setup.
+`scripts/freeze-acp-client.ps1` builds that copy from `acp-client/pin.json`
+(byte copy of the pinned binary, SHA-256 enforced; `acp-client/config/`
+mirrored as the only opencode config directory sessions read);
+`ACP_FROZEN_CLIENT_DIR` makes the receiver run it with
+`OPENCODE_DISABLE_AUTOUPDATE=1` and an allowlisted session environment, and
+checks the binary against the pin before every dispatch. Giving the opencode
+process its own `HOME` was considered and deferred by the owner the same day.
+
 ## D5 — Commit hygiene — PARTIALLY DONE
 
 Incident record committed and pushed (`c1a2e06`, `5ff8461`). Foreign artifacts
