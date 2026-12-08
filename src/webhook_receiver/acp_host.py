@@ -71,6 +71,7 @@ envelopes built outside the listener (smoke overrides, direct host use).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -90,6 +91,7 @@ from acp.schema import (
 )
 
 from webhook_receiver.acp_policy import PermissionDecision, decide, respond
+from webhook_receiver.config import SESSION_CREDENTIAL_VARS, SESSION_SYSTEM_VARS
 from webhook_receiver.prompt_queue import PromptInfo
 from webhook_receiver.sandbox_bridge import SandboxBridge, SandboxWorkspace
 from webhook_receiver.trace_log import RunTrace, open_run_trace, redact
@@ -180,8 +182,46 @@ def _resolve_prompt_race(
     )
 
 
+# Committed pin of the frozen (dispatch-owned) ACP client — the single source
+# of truth shared with scripts/freeze-acp-client.ps1, which refuses to freeze
+# a binary whose SHA-256 differs.
+_FROZEN_CLIENT_PIN = Path(__file__).resolve().parents[2] / "acp-client" / "pin.json"
+
+
+def _frozen_client_bin(settings: Settings) -> str:
+    """Path of the frozen bundle's binary, after checking it against the pin.
+
+    A binary that does not match — replaced by hand or by an update — refuses
+    the dispatch: nothing is spawned on an unverified harness.
+    """
+    try:
+        pin = json.loads(_FROZEN_CLIENT_PIN.read_text(encoding="utf-8"))
+        expected = str(pin["binary_sha256"]).lower()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise AcpHostError(
+            f"frozen client pin unreadable at {_FROZEN_CLIENT_PIN}: {exc}"
+        ) from exc
+    binary = Path(settings.acp_frozen_client_dir) / "bin" / "opencode"
+    digest = hashlib.sha256()
+    with binary.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    actual = digest.hexdigest()
+    if actual != expected:
+        raise AcpHostError(
+            "frozen opencode binary does not match the pin "
+            f"(acp-client/pin.json: opencode {pin.get('opencode_version')}, "
+            f"sha256 {expected[:12]}…; {binary}: sha256 {actual[:12]}…) — "
+            "refusing to dispatch; re-run scripts/freeze-acp-client.ps1"
+        )
+    return str(binary)
+
+
 def resolve_opencode_bin(settings: Settings) -> str:
-    """Resolve the opencode binary: explicit setting, PATH, then default."""
+    """Resolve the opencode binary: the frozen bundle, else the explicit
+    setting, PATH, then default."""
+    if settings.acp_frozen_client_dir:
+        return _frozen_client_bin(settings)
     if settings.acp_opencode_bin:
         return settings.acp_opencode_bin
     found = shutil.which("opencode")
@@ -193,6 +233,44 @@ def resolve_opencode_bin(settings: Settings) -> str:
     raise AcpHostError(
         "opencode binary not found (set ACP_OPENCODE_BIN or install opencode)"
     )
+
+
+def build_session_env(settings: Settings) -> dict[str, str]:
+    """Environment handed to a dispatched opencode process.
+
+    The SDK's spawner trims the environment to an MCP-safe subset (no
+    GITHUB_TOKEN / provider keys) unless the env is passed explicitly —
+    sessions would run credential-less — so it is always passed explicitly.
+
+    Unfrozen (default): the service's whole environment, minus
+    OS_WEBHOOK_SECRET (the agent has no use for the webhook signing secret).
+    Frozen (``ACP_FROZEN_CLIENT_DIR``): only the two allowlists from
+    ``config`` — the first host to run frozen mode inherited 128 variables,
+    dozens of them the operator's personal API tokens — plus the freeze
+    itself: the binary's own update check is disabled and the bundle's
+    ``config`` directory is the only opencode config the session reads.
+
+    PAIR_NOTIFY=0 is the PaiR kill switch (pair-integrations I1, 2026-10-27):
+    a receiver run from a PaiR-managed terminal otherwise inherits
+    PAIR_TERMINAL, and every dispatched session's opencode loads the
+    globally-installed pair plugin and funnels its tool events into the dev's
+    PaiR feed. It is applied last in both modes so an inherited value can
+    never undo it.
+    """
+    if settings.acp_frozen_client_dir:
+        env = {
+            name: os.environ[name]
+            for name in (*SESSION_SYSTEM_VARS, *SESSION_CREDENTIAL_VARS)
+            if name in os.environ
+        }
+        env["OPENCODE_DISABLE_AUTOUPDATE"] = "1"
+        env["OPENCODE_CONFIG_DIR"] = os.path.join(
+            settings.acp_frozen_client_dir, "config"
+        )
+    else:
+        env = {k: v for k, v in os.environ.items() if k != "OS_WEBHOOK_SECRET"}
+    env["PAIR_NOTIFY"] = "0"
+    return env
 
 
 def build_prompt(info: PromptInfo) -> str:
@@ -534,24 +612,9 @@ class AcpHost:
                     client,
                     bin_path,
                     *agent_args,
-                    # The SDK's spawner trims the environment to an MCP-safe
-                    # subset (no GITHUB_TOKEN / provider keys) unless the env
-                    # is passed explicitly — sessions would run credential-less.
-                    # OS_WEBHOOK_SECRET stays receiver-side: the agent has no
-                    # use for the webhook signing secret. PAIR_NOTIFY=0 is the
-                    # PaiR kill switch (pair-integrations I1, 2026-10-27): a
-                    # receiver run from a PaiR-managed terminal otherwise
-                    # inherits PAIR_TERMINAL, and every dispatched session's
-                    # opencode loads the globally-installed pair plugin and
-                    # funnels its tool events into the dev's PaiR feed.
-                    env={
-                        **{
-                            k: v
-                            for k, v in os.environ.items()
-                            if k != "OS_WEBHOOK_SECRET"
-                        },
-                        "PAIR_NOTIFY": "0",
-                    },
+                    # Always explicit — see build_session_env (the SDK's
+                    # spawner would otherwise trim the credentials away).
+                    env=build_session_env(self._settings),
                 cwd=str(workspace),
             ) as (conn, proc):
                 drainer = asyncio.create_task(drain_stderr())

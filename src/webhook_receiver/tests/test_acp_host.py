@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import os
 import contextlib
+import hashlib
 import json
 import logging
 import subprocess
@@ -49,9 +50,14 @@ from webhook_receiver.acp_host import (
     SessionWatchdogTimeout,
     _resolve_prompt_race,
     build_prompt,
+    build_session_env,
     resolve_opencode_bin,
 )
-from webhook_receiver.config import Settings
+from webhook_receiver.config import (
+    SESSION_CREDENTIAL_VARS,
+    SESSION_SYSTEM_VARS,
+    Settings,
+)
 from webhook_receiver.event_store import EventStore
 from webhook_receiver.prompt_queue import PromptInfo
 
@@ -1384,3 +1390,151 @@ class TestHostClientMapping:
         emitted = events_of_type(store, "agent_permission")[0]["data"]
         assert emitted["action"] == "reject"
         assert "deny pattern" in emitted["reason"]
+
+
+class TestBuildSessionEnv:
+    """The environment handed to a dispatched opencode process."""
+
+    @staticmethod
+    def _frozen_settings(
+        tmp_path: Path, bundle: Path, **extra: object
+    ) -> Settings:
+        return make_settings(
+            tmp_path, acp_opencode_bin="", acp_frozen_client_dir=str(bundle), **extra
+        )
+
+    def test_unfrozen_mode_passes_the_whole_environment_minus_the_secret(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", "fake-secret-for-testing")
+        monkeypatch.setenv("PAIR_NOTIFY", "1")
+        monkeypatch.setenv("SOME_INHERITED_VARIABLE", "rides-along")
+
+        env = build_session_env(make_settings(tmp_path))
+
+        assert env["SOME_INHERITED_VARIABLE"] == "rides-along"
+        assert "OS_WEBHOOK_SECRET" not in env
+        assert env["PAIR_NOTIFY"] == "0"
+
+    def test_frozen_mode_is_the_allowlist_plus_the_freeze_overrides(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("Z_AI_API_KEY", "fake-zai-key-for-testing")
+        monkeypatch.setenv("AN_UNRELATED_PERSONAL_TOKEN", "must-not-leak")
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", "fake-secret-for-testing")
+        # inherited values must not undo the freeze
+        monkeypatch.setenv("OPENCODE_CONFIG_DIR", "/inherited")
+        monkeypatch.setenv("OPENCODE_DISABLE_AUTOUPDATE", "0")
+        monkeypatch.setenv("PAIR_NOTIFY", "1")
+        bundle = tmp_path / "acp" / "2.4.3"
+
+        env = build_session_env(self._frozen_settings(tmp_path, bundle))
+
+        assert env["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
+        assert env["OPENCODE_CONFIG_DIR"] == str(bundle / "config")
+        assert env["PAIR_NOTIFY"] == "0"
+        assert env["Z_AI_API_KEY"] == "fake-zai-key-for-testing"
+        assert env["PATH"] == os.environ["PATH"]
+        assert "AN_UNRELATED_PERSONAL_TOKEN" not in env
+        assert "OS_WEBHOOK_SECRET" not in env
+        # nothing outside the two allowlists plus the three overrides
+        allowed = (
+            set(SESSION_SYSTEM_VARS)
+            | set(SESSION_CREDENTIAL_VARS)
+            | {"OPENCODE_DISABLE_AUTOUPDATE", "OPENCODE_CONFIG_DIR", "PAIR_NOTIFY"}
+        )
+        assert set(env) <= allowed
+        # a credential the service was not given is simply absent
+        assert "CLINE_API_KEY" in SESSION_CREDENTIAL_VARS
+        monkeypatch.delenv("CLINE_API_KEY", raising=False)
+        env = build_session_env(self._frozen_settings(tmp_path, bundle))
+        assert "CLINE_API_KEY" not in env
+
+
+class TestFrozenClient:
+    """``ACP_FROZEN_CLIENT_DIR``: the bundle's binary is the one dispatched —
+    hash-checked against the committed pin before anything is spawned."""
+
+    @staticmethod
+    def _bundle(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> tuple[Path, Path]:
+        bundle = tmp_path / "acp" / "2.4.3"
+        (bundle / "bin").mkdir(parents=True)
+        binary = bundle / "bin" / "opencode"
+        binary.write_bytes(b"fake-frozen-opencode")
+        (bundle / "config").mkdir()
+        (bundle / "config" / "opencode.json").write_text("{}")
+        pin = tmp_path / "pin.json"
+        pin.write_text(
+            json.dumps(
+                {
+                    "opencode_version": "2.4.3",
+                    "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+                }
+            )
+        )
+        monkeypatch.setattr(acp_host_module, "_FROZEN_CLIENT_PIN", pin)
+        return bundle, binary
+
+    @staticmethod
+    def _settings(tmp_path: Path, bundle: Path) -> Settings:
+        return make_settings(
+            tmp_path, acp_opencode_bin="", acp_frozen_client_dir=str(bundle)
+        )
+
+    def test_frozen_binary_is_resolved_without_consulting_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bundle, binary = self._bundle(tmp_path, monkeypatch)
+        monkeypatch.setattr(
+            acp_host_module.shutil, "which", lambda name: "/usr/bin/must-not-win"
+        )
+        assert resolve_opencode_bin(self._settings(tmp_path, bundle)) == str(binary)
+
+    def test_replaced_binary_refuses_to_dispatch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bundle, binary = self._bundle(tmp_path, monkeypatch)
+        binary.write_bytes(b"silently-replaced-by-an-update")
+        with pytest.raises(AcpHostError, match="does not match the pin"):
+            resolve_opencode_bin(self._settings(tmp_path, bundle))
+
+    def test_unreadable_pin_refuses_to_dispatch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bundle, _ = self._bundle(tmp_path, monkeypatch)
+        monkeypatch.setattr(
+            acp_host_module, "_FROZEN_CLIENT_PIN", tmp_path / "no-pin-here.json"
+        )
+        with pytest.raises(AcpHostError, match="frozen client pin unreadable"):
+            resolve_opencode_bin(self._settings(tmp_path, bundle))
+
+    def test_mismatch_is_caught_before_anything_is_spawned(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bundle, binary = self._bundle(tmp_path, monkeypatch)
+        binary.write_bytes(b"silently-replaced-by-an-update")
+        conn, proc, calls = FakeConn(), FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+
+        with pytest.raises(AcpHostError, match="does not match the pin"):
+            asyncio.run(AcpHost(self._settings(tmp_path, bundle), EventStore()).run(make_info()))
+
+        assert calls == []
+
+    def test_session_runs_the_frozen_binary_with_the_frozen_environment(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bundle, binary = self._bundle(tmp_path, monkeypatch)
+        monkeypatch.setenv("AN_UNRELATED_PERSONAL_TOKEN", "must-not-leak")
+        conn, proc, calls = FakeConn(), FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+
+        asyncio.run(AcpHost(self._settings(tmp_path, bundle), EventStore()).run(make_info()))
+
+        (_, command, _, _, env) = calls[0]
+        assert command == str(binary)
+        assert env["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
+        assert env["OPENCODE_CONFIG_DIR"] == str(bundle / "config")
+        assert "AN_UNRELATED_PERSONAL_TOKEN" not in env

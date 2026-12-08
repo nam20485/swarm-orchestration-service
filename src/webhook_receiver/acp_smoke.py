@@ -15,8 +15,9 @@ Usage (from the repo root):
         [--prompt TEXT]
 
 ACP host knobs come from the environment like the service (``ACP_ENABLED`` is
-ignored — the smoke always runs the host; set ``ACP_OPENCODE_BIN``,
-``ACP_WORKSPACE_ROOT``, ``ACP_DENY_PATTERNS``, ``ACP_DENIED_TOOLS``,
+ignored — the smoke always runs the host; set ``ACP_OPENCODE_BIN`` or
+``ACP_FROZEN_CLIENT_DIR`` (the frozen bundle — hash-checked exactly like the
+service), ``ACP_WORKSPACE_ROOT``, ``ACP_DENY_PATTERNS``, ``ACP_DENIED_TOOLS``,
 ``ACP_DEFAULT_PERMISSION``, timeouts as needed). A transcript of the emitted
 events prints to stdout; no secrets are involved (the webhook secret is
 never used by the smoke).
