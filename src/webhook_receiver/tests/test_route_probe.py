@@ -95,6 +95,13 @@ def origin() -> Iterator[tuple[str, type[_Handler]]]:
         thread.join(timeout=5)
 
 
+def closed_port() -> int:
+    """Bind, read the port, close: nothing listens there afterwards."""
+    with socket.socket() as reserved:
+        reserved.bind(("127.0.0.1", 0))
+        return int(reserved.getsockname()[1])
+
+
 def wait_for_route(client: TestClient, state: str) -> dict[str, object]:
     """Poll /health until the route probe reports ``state`` (5 s deadline)."""
     for _ in range(500):
@@ -109,6 +116,7 @@ class TestFormatDuration:
     @pytest.mark.parametrize(
         ("seconds", "expected"),
         [
+            (-5, "0 min 0 s"),  # a backwards clock step never prints a negative
             (7, "0 min 7 s"),
             (80, "1 min 20 s"),
             (3600, "1 h 0 min"),
@@ -143,6 +151,10 @@ class TestRouteProbe:
             asyncio.run(probe.check())  # first failure: the outage starts
             clock[0] += 60
             asyncio.run(probe.check())  # still down
+        assert [r.levelno for r in caplog.records] == [
+            logging.WARNING,
+            logging.WARNING,
+        ]
         first, latest = caplog.records[-2].getMessage(), caplog.records[-1].getMessage()
         assert first == (
             "Public webhook route unreachable: "
@@ -159,7 +171,7 @@ class TestRouteProbe:
             "detail": "HTTP 502",
         }
 
-    def test_recovery_logs_the_outage_length(
+    def test_recovery_logs_the_outage_length_at_info(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         probe, clock = make_probe("HTTP 502", "")
@@ -167,39 +179,84 @@ class TestRouteProbe:
             asyncio.run(probe.check())  # down
             clock[0] += 950400 + 180  # 11 days, 3 minutes
             asyncio.run(probe.check())  # reachable again
-        assert caplog.records[-1].getMessage() == (
+        recovery = caplog.records[-1]
+        assert recovery.levelno == logging.INFO
+        assert recovery.getMessage() == (
             "Public webhook route reachable again after 11 d 0 h 3 min "
             "(was: HTTP 502)."
         )
         assert probe.snapshot() == {"state": "up", "last_ok": iso(clock[0])}
 
-    def test_run_survives_a_broken_fetch(
+    def test_a_fetch_that_raises_is_a_down_route(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        calls = 0
-
         async def broken() -> str:
-            nonlocal calls
-            calls += 1
-            raise RuntimeError("boom")
+            raise ValueError("boom")
 
         probe = RouteProbe(
-            ORIGIN, interval=0.01, first_delay=0.0, fetch=broken, clock=lambda: 0.0
+            ORIGIN, interval=60.0, first_delay=0.0, fetch=broken, clock=lambda: 0.0
+        )
+        with caplog.at_level(logging.INFO, logger=LOGGER):
+            asyncio.run(probe.check())
+        assert probe.snapshot() == {
+            "state": "down",
+            "since": iso(0.0),
+            "for_seconds": 0,
+            "detail": "ValueError: boom",
+        }
+        assert caplog.records[-1].getMessage().endswith("-> ValueError: boom")
+
+    def test_a_dead_hop_is_a_connection_error(self) -> None:
+        probe = RouteProbe(
+            f"http://127.0.0.1:{closed_port()}",
+            interval=60.0,
+            first_delay=0.0,
+            clock=lambda: 0.0,
+        )
+        asyncio.run(probe.check())
+        assert str(probe.snapshot()["detail"]).startswith("ConnectError:")
+
+    def test_environment_proxies_are_ignored(
+        self, origin: tuple[str, type[_Handler]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        dead_proxy = f"http://127.0.0.1:{closed_port()}"
+        for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+            monkeypatch.setenv(name, dead_proxy)
+        assert asyncio.run(fetch_health(f"{origin[0]}/health")) == ""
+
+    def test_run_survives_a_broken_probe(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        ticks = 0
+
+        def broken_clock() -> float:
+            nonlocal ticks
+            ticks += 1
+            raise RuntimeError("clock broke")
+
+        probe = RouteProbe(
+            ORIGIN,
+            interval=0.01,
+            first_delay=0.0,
+            fetch=ScriptedFetch(""),
+            clock=broken_clock,
         )
 
         async def drive() -> None:
             task = asyncio.create_task(probe.run())
             for _ in range(500):
-                if calls >= 3:
+                if ticks >= 3:
                     break
                 await asyncio.sleep(0.01)
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
 
-        with caplog.at_level(logging.ERROR, logger=LOGGER):
+        with caplog.at_level(logging.INFO, logger=LOGGER):
             asyncio.run(drive())
-        assert calls == 3
+        # A failure outside the fetch is logged and the timer keeps going.
+        assert ticks == 3
+        assert len(caplog.records) == 3
         assert all("route probe failed" in r.getMessage() for r in caplog.records)
 
 
@@ -210,13 +267,6 @@ class TestFetchHealth:
     def test_other_statuses_are_named(self, origin: tuple[str, type[_Handler]]) -> None:
         origin[1].status = 502
         assert asyncio.run(fetch_health(f"{origin[0]}/health")) == "HTTP 502"
-
-    def test_a_dead_hop_is_a_connection_error(self) -> None:
-        with socket.socket() as reserved:  # bind, read the port, close: nothing listens
-            reserved.bind(("127.0.0.1", 0))
-            port = reserved.getsockname()[1]
-        reason = asyncio.run(fetch_health(f"http://127.0.0.1:{port}/health"))
-        assert reason.startswith("ConnectError:")
 
 
 class TestHealthWiring:

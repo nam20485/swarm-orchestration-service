@@ -302,6 +302,14 @@ class Settings:
                     "WEBHOOK_ROUTE_PROBE_URL must be an http(s) origin without a "
                     "path, e.g. https://host.example."
                 )
+            try:
+                # Reading .port validates it; a bad one must fail at boot, not on
+                # every probe.
+                _ = parts.port
+            except ValueError as exc:
+                raise ValueError(
+                    f"WEBHOOK_ROUTE_PROBE_URL has an invalid port: {exc}"
+                ) from exc
 
         route_probe_interval = float(
             os.environ.get("WEBHOOK_ROUTE_PROBE_INTERVAL", "300")

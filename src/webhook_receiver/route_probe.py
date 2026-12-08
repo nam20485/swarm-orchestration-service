@@ -31,8 +31,8 @@ Clock = Callable[[], float]
 
 
 def format_duration(seconds: float) -> str:
-    """``80`` -> ``1 min 20 s``; ``90060`` -> ``1 d 1 h 1 min``."""
-    minutes, sec = divmod(int(seconds), 60)
+    """``80`` -> ``1 min 20 s``; ``90060`` -> ``1 d 1 h 1 min``; never negative."""
+    minutes, sec = divmod(max(0, int(seconds)), 60)
     hours, minutes = divmod(minutes, 60)
     days, hours = divmod(hours, 24)
     parts: list[str] = []
@@ -47,12 +47,15 @@ def format_duration(seconds: float) -> str:
 
 
 async def fetch_health(url: str, timeout: float = 10.0) -> str:
-    """GET ``url``: ``""`` on HTTP 200, else a short reason."""
-    try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.get(url)
-    except httpx.HTTPError as exc:
-        return f"{type(exc).__name__}: {exc}"[:200]
+    """GET ``url``: ``""`` on HTTP 200, else ``HTTP <status>``; raises what
+    httpx raises (``RouteProbe.check`` turns that into a reason).
+
+    ``trust_env=False``: the route is fetched directly. Proxy and CA
+    variables from the environment would make the probe measure a proxy
+    instead, and report the route down while GitHub's deliveries succeed.
+    """
+    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+        response = await client.get(url)
     return "" if response.status_code == 200 else f"HTTP {response.status_code}"
 
 
@@ -93,11 +96,15 @@ class RouteProbe:
 
     async def check(self) -> None:
         """Probe once and log a state change, or a continuing outage."""
-        reason = await self._fetch()
+        try:
+            reason = await self._fetch()
+        except Exception as exc:
+            # A probe that cannot run is a down route, not an unknown one.
+            reason = f"{type(exc).__name__}: {exc}"[:200]
         now = self._clock()
         if not reason:
             if self._up is False:
-                logger.warning(
+                logger.info(
                     "Public webhook route reachable again after %s (was: %s).",
                     format_duration(now - self._since),
                     self._detail,
@@ -127,7 +134,7 @@ class RouteProbe:
         return {
             "state": "down",
             "since": _iso(self._since),
-            "for_seconds": int(self._clock() - self._since),
+            "for_seconds": max(0, int(self._clock() - self._since)),
             "detail": self._detail,
         }
 

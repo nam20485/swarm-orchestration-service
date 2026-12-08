@@ -129,9 +129,10 @@ class TestFromEnv:
             "ftp://funnel.example",
             "https://funnel.example/webhooks/github",
             "https://funnel.example?x=1",
+            "https://funnel.example:abc",
         ):
             monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_URL", bad)
-            with pytest.raises(ValueError, match="WEBHOOK_ROUTE_PROBE_URL must be"):
+            with pytest.raises(ValueError, match="WEBHOOK_ROUTE_PROBE_URL"):
                 Settings.from_env()
         monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_URL", "https://funnel.example")
         monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_INTERVAL", "0")
