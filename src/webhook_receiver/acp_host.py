@@ -267,6 +267,12 @@ def build_session_env(settings: Settings) -> dict[str, str]:
     globally-installed pair plugin and funnels its tool events into the dev's
     PaiR feed. It is applied last in both modes so an inherited value can
     never undo it.
+
+    OPENCODE_FLAGS=codemode_agents turns on the ``agent()`` global of the
+    ``execute`` tool (opencode 2.4.3), which the state map uses to start its
+    reviewers and verifiers as child sessions it waits for (Decision 15). It
+    exists only behind that flag, so the receiver sets it in both modes and
+    an inherited value never removes it.
     """
     if settings.acp_frozen_client_dir:
         env = {
@@ -280,6 +286,7 @@ def build_session_env(settings: Settings) -> dict[str, str]:
         )
     else:
         env = {k: v for k, v in os.environ.items() if k != "OS_WEBHOOK_SECRET"}
+    env["OPENCODE_FLAGS"] = "codemode_agents"
     env["PAIR_NOTIFY"] = "0"
     return env
 
