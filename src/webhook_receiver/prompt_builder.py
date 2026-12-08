@@ -118,13 +118,18 @@ completion, what to do and which label advances the cycle.`
   `needs-review` to the story.
 
 - implementation:complete (on a story) — the story's PR exists and claims
-  done. Drive it to merged: dispatch 2–3 subagent reviewers to review the
-  PR and post comments for found issues, then run /resolve-pr-comments
-  until unresolved threads = 0 and /fix-failing-workflows until checks are
-  green; re-read thread state on the head SHA before merging. Before the
-  merge call, dispatch TWO independent verifier subagents (separate from
-  the code reviewers) that each run the merge-readiness checklist below
-  and report the RAW command output as evidence — merge only when both
+  done. Drive it to merged: review the PR with THREE independent code
+  reviewers — child sessions from ONE `execute` call, `Promise.all` over
+  `agent(task, { agent: "swarm-reviewer", schema, label })`, each returning
+  `{ findings: [{ file, line, severity, summary }] }` (child sessions are a
+  standing mechanic below) — and post their deduplicated findings as PR
+  review comments yourself (`gh api repos/<owner>/<repo>/pulls/<n>/
+  comments`); then run /resolve-pr-comments until unresolved threads = 0
+  and /fix-failing-workflows until checks are green; re-read thread state
+  on the head SHA before merging. Before the merge call, run TWO
+  independent verifiers (separate from the code reviewers) the same way,
+  `agent: "swarm-verifier"`: each runs the merge-readiness checklist below
+  and returns the RAW command output as evidence — merge only when both
   verifiers agree on every field, and quote their evidence in the merge
   status comment. Merge-readiness checklist (exact commands, expected
   results): (1) `gh pr view <n> --json state,mergeable,mergeStateStatus,
@@ -188,6 +193,13 @@ Standing mechanics (every state):
   timeout: 900000): that parameter is the one supported way to stop the
   harness converting the command at its 2-minute default. Waiting is
   expressed as states (labels), never as suspension.
+- Child sessions (reviewers, verifiers, any helper) start ONLY from the
+  `execute` tool with `agent(task, { agent, schema, label })`, which waits
+  for the child and returns its result to the script — never with the
+  `subagent` tool, which returns at once and runs the child in the
+  background, so a turn that ends before that child finishes loses its
+  result. A child starts with no context: its task text carries everything
+  it needs, and `schema` makes it return data instead of prose.
 - Publish & verify: non-default branch + PR, never push the default branch;
   verify remote reachability before declaring done; close the triggering
   issue only on success.

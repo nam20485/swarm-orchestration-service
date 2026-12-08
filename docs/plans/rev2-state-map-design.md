@@ -114,13 +114,18 @@ completion, what to do and which label advances the cycle.`
   `needs-review` to the story.
 
 - implementation:complete (on a story) — the story's PR exists and claims
-  done. Drive it to merged: dispatch 2–3 subagent reviewers to review the
-  PR and post comments for found issues, then run /resolve-pr-comments
-  until unresolved threads = 0 and /fix-failing-workflows until checks are
-  green; re-read thread state on the head SHA before merging. Before the
-  merge call, dispatch TWO independent verifier subagents (separate from
-  the code reviewers) that each run the merge-readiness checklist below
-  and report the RAW command output as evidence — merge only when both
+  done. Drive it to merged: review the PR with THREE independent code
+  reviewers — child sessions from ONE `execute` call, `Promise.all` over
+  `agent(task, { agent: "swarm-reviewer", schema, label })`, each returning
+  `{ findings: [{ file, line, severity, summary }] }` (child sessions are a
+  standing mechanic below) — and post their deduplicated findings as PR
+  review comments yourself (`gh api repos/<owner>/<repo>/pulls/<n>/
+  comments`); then run /resolve-pr-comments until unresolved threads = 0
+  and /fix-failing-workflows until checks are green; re-read thread state
+  on the head SHA before merging. Before the merge call, run TWO
+  independent verifiers (separate from the code reviewers) the same way,
+  `agent: "swarm-verifier"`: each runs the merge-readiness checklist below
+  and returns the RAW command output as evidence — merge only when both
   verifiers agree on every field, and quote their evidence in the merge
   status comment. Merge-readiness checklist (exact commands, expected
   results): (1) `gh pr view <n> --json state,mergeable,mergeStateStatus,
@@ -184,6 +189,13 @@ Standing mechanics (every state):
   timeout: 900000): that parameter is the one supported way to stop the
   harness converting the command at its 2-minute default. Waiting is
   expressed as states (labels), never as suspension.
+- Child sessions (reviewers, verifiers, any helper) start ONLY from the
+  `execute` tool with `agent(task, { agent, schema, label })`, which waits
+  for the child and returns its result to the script — never with the
+  `subagent` tool, which returns at once and runs the child in the
+  background, so a turn that ends before that child finishes loses its
+  result. A child starts with no context: its task text carries everything
+  it needs, and `schema` makes it return data instead of prose.
 - Publish & verify: non-default branch + PR, never push the default branch;
   verify remote reachability before declaring done; close the triggering
   issue only on success.
@@ -610,3 +622,39 @@ Decisions 1–8 are carried content-level from #53's plan doc
     branch-protection ruleset on every new clone requiring the `validate` check with an
     EMPTY bypass list, so GitHub itself refuses a merge when CI is red regardless of
     what any session claims.
+15. **Reviewers and verifiers are child sessions the session waits for** (owner
+    2026-12-07: the subagent fix follows the pin; mechanism proposed by the
+    agent, owner review pending) — since opencode 2.3.2 the `subagent` tool is
+    always-background ("the call returns immediately … briefly tell the user
+    what you launched and end your response"). Run `887ac22c` (xray45,
+    2026-11-21, `implementation:complete` on #25) started three reviewers
+    through it at 13:01:01 UTC and ended its turn at 13:02:22 — the reviewers
+    were running (49 child tool-call events in the log) — and the receiver
+    kills the process tree on `end_turn`. Decision 14's reviewers and
+    verifiers are therefore started from Code Mode: ONE `execute` call per
+    group, `Promise.all` over `agent(task, { agent, schema, label })` with
+    `agent: "swarm-reviewer"` (three, read-only, findings returned as data)
+    and `agent: "swarm-verifier"` (two, bash allowed, RAW command output
+    returned as data); the call returns only when every child has finished,
+    and the session posts the deduplicated findings itself. The receiver owns
+    the switch — `OPENCODE_FLAGS=codemode_agents` in `build_session_env`,
+    both modes — because that global exists only behind the flag. Proven on
+    the pinned 2.4.3 binary inside the frozen bundle and the real xray45
+    checkout (2026-12-07, read-only probe): 3 reviewers + 2 verifiers, 71
+    child tool calls, schema-validated results returned in-turn, `end_turn`
+    only after both calls returned, 13.5 minutes, checkout unchanged; the
+    reviewers independently re-found the two MAJOR issues the owner had left
+    as review comments on 2026-12-03. What does NOT work (same day; do not
+    retry): `permission: {subagent: deny}` in the frozen global config removes
+    the background tool but makes `agent()` fail with `Permission denied:
+    subagent`, and in a clone it does not apply at all (the clone's own
+    `permission` block wins); `tools: {subagent: false}` / `{task: false}` on
+    the king's agent definition has no effect. So the `subagent` tool stays
+    available and the map names it as forbidden — under standing mechanics,
+    because it is a rule about which TOOL the session calls (inside the
+    session's control, unlike the auto-backgrounding Decision 13 withdrew).
+    Known exposure: a child that emits nothing for `ACP_IDLE_TIMEOUT` (900 s)
+    still trips the idle watchdog. Remaining untested: the full dispatched
+    row (posting comments, the /resolve-pr-comments loop, the merge call)
+    under this mechanism — the first real `implementation:complete` run on a
+    fresh clone is that test.
