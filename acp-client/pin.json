@@ -1,0 +1,5 @@
+{
+  "$comment": "Frozen ACP client pin — the single source of truth for the opencode binary the receiver dispatches. scripts/freeze-acp-client.ps1 refuses to freeze a binary whose SHA-256 differs, and the receiver (acp_host.resolve_opencode_bin) checks the bundle's binary against this pin before every dispatch. To upgrade opencode: change opencode_version + binary_sha256 here, obtain that exact binary, re-run the freeze script, and point ACP_FROZEN_CLIENT_DIR at the new <version> directory.",
+  "opencode_version": "2.4.3",
+  "binary_sha256": "a96b460eb050b92ae49ab6598d6652790870c8e211c325ad907f89ebd54ea184"
+}
