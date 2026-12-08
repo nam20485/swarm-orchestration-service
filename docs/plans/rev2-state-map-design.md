@@ -556,7 +556,7 @@ Decisions 1–8 are carried content-level from #53's plan doc
     `implementation:complete` rows carry the autonomous PR cycle (2–3 subagent reviewers →
     `/resolve-pr-comments` to zero threads → `/fix-failing-workflows` to green → merge on
     ALL GREEN + MERGEABLE + zero unresolved; 3-round budget then `needs-owner`); one unit
-    per run.
+    per run. How those reviewers are started changed in Decision 15.
 11. **Durable memory + division of labor** (owner 2026-10-24) — the map says WHAT/WHEN; the
     clone's `.agents/rules/` say HOW; `.agents/memory.md` records WHAT HAPPENED. Sessions
     orient from memory first and append a dated learning before ending; lessons that should
@@ -621,7 +621,7 @@ Decisions 1–8 are carried content-level from #53's plan doc
     comment. Proposed mechanical backstop (not yet implemented): the launcher stamps a
     branch-protection ruleset on every new clone requiring the `validate` check with an
     EMPTY bypass list, so GitHub itself refuses a merge when CI is red regardless of
-    what any session claims.
+    what any session claims. How the verifiers are started: Decision 15.
 15. **Reviewers and verifiers are child sessions the session waits for** (owner
     2026-12-07: the subagent fix follows the pin; mechanism proposed by the
     agent, owner review pending) — since opencode 2.3.2 the `subagent` tool is
