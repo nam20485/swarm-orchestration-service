@@ -52,6 +52,7 @@ recovered by GitHub's webhook redelivery, not by a local store.
 | `acp_policy.py` | fail-closed permission decisions for the session |
 | `sandbox_bridge.py` | SwarmSandbox provisioning + `docker cp` workspace materialization |
 | `event_store.py` | ring buffer + SSE subscriber fan-out |
+| `route_probe.py` | timed probe of the public webhook route (`WEBHOOK_ROUTE_PROBE_URL`); logs an unreachable route, reports it under `route` in `GET /health` |
 
 ## How a delivery flows
 

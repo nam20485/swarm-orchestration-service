@@ -47,7 +47,7 @@ event contract, queue semantics, permission policy — live in
 | Path | Method | Purpose |
 |---|---|---|
 | `/webhooks/github` | POST | GitHub App deliveries (HMAC-verified, gated, deduped) |
-| `/health` | GET | liveness probe |
+| `/health` | GET | liveness probe; with `WEBHOOK_ROUTE_PROBE_URL` set, also the public route's state under `route` |
 | `/events` | GET | SSE stream of the event store (dashboard concern) |
 
 In the compose deployment Caddy exposes only `/webhooks/github` and `/health`
@@ -80,6 +80,8 @@ Every knob is an environment variable parsed in
 | `WEBHOOK_EVENTS_KEEPALIVE` | `15` | idle seconds before the SSE stream emits a keepalive comment (must be positive) |
 | `WEBHOOK_EVENTS_MAXLEN` | `1000` | event ring-buffer capacity — the `GET /events` replay window (every ACP `session/update` kind is an event) |
 | `WEBHOOK_EVENTS_LOG_ENABLED` | `true` | durable event tail — JSONL under `ACP_TRACE_ROOT` (`<run_id>/events.jsonl` + rotated global tail), read back via `GET /runs`; independent of `ACP_TRACE_ENABLED` |
+| `WEBHOOK_ROUTE_PROBE_URL` | *(empty)* | public origin in front of the listener (e.g. the tailscale funnel host) — when set, `GET <origin>/health` is fetched through the whole route on a timer and a route that does not answer 200 is logged on every probe; empty disables the probe |
+| `WEBHOOK_ROUTE_PROBE_INTERVAL` | `300` | seconds between route probes (must be positive) |
 | `ACP_ENABLED` | `true` | drive opencode over ACP per envelope; `false` keeps the queue-consumer placeholder (no agent sessions) |
 | `ACP_OPENCODE_BIN` | PATH, then `~/.opencode/bin/opencode` | opencode binary location |
 | `ACP_FROZEN_CLIENT_DIR` | *(empty)* | frozen (dispatch-owned) opencode bundle built by [`scripts/freeze-acp-client.ps1`](scripts/freeze-acp-client.ps1): the receiver runs `<dir>/bin/opencode` after checking its SHA-256 against [`acp-client/pin.json`](acp-client/pin.json) before every dispatch, makes `<dir>/config` the only **global** opencode config directory sessions read (a clone's own project config still applies), disables the binary's own update check, and hands sessions an explicit allowlist of environment variables (`SESSION_SYSTEM_VARS` + `SESSION_CREDENTIAL_VARS` in `config.py`) instead of the inherited environment; mutually exclusive with `ACP_OPENCODE_BIN` |
