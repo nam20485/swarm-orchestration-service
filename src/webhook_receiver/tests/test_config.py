@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from webhook_receiver.config import Settings
@@ -27,6 +29,7 @@ class TestFromEnv:
             "WEBHOOK_LOG_LEVEL",
             "ACP_ENABLED",
             "ACP_OPENCODE_BIN",
+            "ACP_FROZEN_CLIENT_DIR",
             "ACP_WORKSPACE_ROOT",
             "ACP_CLONE_ROOT",
             "ACP_STEP_TIMEOUT",
@@ -244,3 +247,80 @@ class TestAcpFromEnv:
         )
         assert cfg.acp_enabled is True
         assert cfg.acp_default_permission == "reject"
+        assert cfg.acp_frozen_client_dir == ""
+
+
+class TestFrozenClientFromEnv:
+    """``ACP_FROZEN_CLIENT_DIR``: the dispatch-owned opencode bundle."""
+
+    SECRET = "FAKE-WEBHOOK-SECRET-FOR-TESTING"
+
+    @pytest.fixture(autouse=True)
+    def _no_ambient_client_knobs(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # An ACP_OPENCODE_BIN exported in the shell fails every test here at
+        # boot with the mutually-exclusive error before the code under test
+        # runs; an exported ACP_FROZEN_CLIENT_DIR leaks another bundle in.
+        monkeypatch.delenv("ACP_OPENCODE_BIN", raising=False)
+        monkeypatch.delenv("ACP_FROZEN_CLIENT_DIR", raising=False)
+
+    @staticmethod
+    def _make_bundle(path: Path) -> str:
+        (path / "bin").mkdir(parents=True)
+        (path / "bin" / "opencode").write_bytes(b"fake-frozen-opencode")
+        (path / "config").mkdir()
+        return str(path)
+
+    def test_frozen_client_dir_is_read_from_env(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", self.SECRET)
+        bundle = self._make_bundle(tmp_path / "acp" / "2.4.3")
+        monkeypatch.setenv("ACP_FROZEN_CLIENT_DIR", bundle)
+        assert Settings.from_env().acp_frozen_client_dir == bundle
+
+    @pytest.mark.parametrize("missing", ["bin/opencode", "config"])
+    def test_bundle_without_binary_or_config_fails_at_boot(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+    ) -> None:
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", self.SECRET)
+        bundle = self._make_bundle(tmp_path / "acp" / "2.4.3")
+        target = tmp_path / "acp" / "2.4.3" / missing
+        target.rmdir() if target.is_dir() else target.unlink()
+        monkeypatch.setenv("ACP_FROZEN_CLIENT_DIR", bundle)
+        with pytest.raises(ValueError, match="ACP_FROZEN_CLIENT_DIR must contain"):
+            Settings.from_env()
+
+    def test_frozen_client_dir_and_opencode_bin_are_exclusive_at_boot(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The bundle supplies the binary; two answers to "which opencode"
+        # would make the hash check meaningless.
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", self.SECRET)
+        bundle = self._make_bundle(tmp_path / "acp" / "2.4.3")
+        monkeypatch.setenv("ACP_FROZEN_CLIENT_DIR", bundle)
+        monkeypatch.setenv("ACP_OPENCODE_BIN", "/usr/local/bin/opencode")
+        with pytest.raises(ValueError, match="mutually exclusive"):
+            Settings.from_env()
+
+    def test_tilde_in_frozen_client_dir_is_expanded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A systemd EnvironmentFile does not expand ``~`` (review of PR #67).
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", self.SECRET)
+        monkeypatch.setenv("HOME", str(tmp_path))
+        expected = tmp_path / ".local" / "share" / "acp" / "2.4.3"
+        self._make_bundle(expected)
+        monkeypatch.setenv("ACP_FROZEN_CLIENT_DIR", "~/.local/share/acp/2.4.3")
+        assert Settings.from_env().acp_frozen_client_dir == str(expected)
+
+    def test_relative_frozen_client_dir_resolves_against_the_service_cwd(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The process is spawned with cwd=<session workspace>: a relative
+        # value would point somewhere else on every envelope.
+        monkeypatch.setenv("OS_WEBHOOK_SECRET", self.SECRET)
+        expected = tmp_path / "acp" / "2.4.3"
+        self._make_bundle(expected)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("ACP_FROZEN_CLIENT_DIR", "acp/2.4.3")
+        assert Settings.from_env().acp_frozen_client_dir == str(expected)

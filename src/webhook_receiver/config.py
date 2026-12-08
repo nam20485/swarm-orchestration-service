@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 # GitHub webhook payloads are capped at 25 MB.
 _DEFAULT_MAX_BODY_BYTES = 25 * 1024 * 1024
@@ -12,6 +13,69 @@ _DEFAULT_MAX_BODY_BYTES = 25 * 1024 * 1024
 # escalate-to-human is not available, so opencode's workspace `permission`
 # config (acp_denied_tools) is the pre-prompt belt-and-braces layer.
 _ACP_DEFAULT_PERMISSIONS = ("reject", "allow_once")
+
+# Frozen-client session environment (``ACP_FROZEN_CLIENT_DIR``, owner
+# direction 2026-12-07): a dispatched session gets exactly these variables
+# instead of the service's whole inherited environment — 128 variables on the
+# first host to run frozen mode, dozens of them the operator's personal API
+# tokens that have nothing to do with dispatch. SYSTEM keeps tools working
+# (PATH, ssh-agent and signing sockets, locale, proxies). CREDENTIAL is the
+# receiver's credential env file (~/.config/webhook-receiver/env): GitHub,
+# plus the ``{env:…}`` names the clone-stamped ``opencode.json`` references
+# and the provider keys it may select. A name the service was not given is
+# simply absent.
+SESSION_SYSTEM_VARS: tuple[str, ...] = (
+    "PATH",
+    "HOME",
+    "SHELL",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "TERM",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "XDG_RUNTIME_DIR",
+    "XDG_CONFIG_HOME",
+    "XDG_CONFIG_DIRS",
+    "XDG_DATA_HOME",
+    "XDG_DATA_DIRS",
+    "XDG_CACHE_HOME",
+    "XDG_STATE_HOME",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "SSH_AUTH_SOCK",
+    "SSH_AGENT_PID",
+    "SSH_ASKPASS",
+    "SSH_ASKPASS_REQUIRE",
+    "GPG_AGENT_INFO",
+    "GNUPGHOME",
+    "GPG_TTY",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+)
+SESSION_CREDENTIAL_VARS: tuple[str, ...] = (
+    "GITHUB_TOKEN",
+    "Z_AI_API_KEY",
+    "EXA_API_KEY",
+    "NVIDIA_NIM_API_KEY",
+    "NVIDIA_NIM_BASE_URL",
+    "QWENCLOUD_TOKEN_PLAN_API_KEY",
+    "CLINE_API_KEY",
+    "ANTHROPIC_API_KEY",
+)
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -75,6 +139,16 @@ class Settings:
     acp_enabled: bool = True
     # Empty → resolve via PATH, then ~/.opencode/bin/opencode.
     acp_opencode_bin: str = ""
+    # Frozen (dispatch-owned) ACP client: the bundle built by
+    # scripts/freeze-acp-client.ps1 — ``<dir>/bin/opencode`` (a byte copy of
+    # the pinned binary, checked against acp-client/pin.json before every
+    # dispatch) and ``<dir>/config`` (the only GLOBAL opencode config
+    # directory the session reads — a clone's own project config still
+    # applies). When set, the session environment is the explicit
+    # allowlist above instead of the inherited one, the binary's own update
+    # check is disabled, and ACP_OPENCODE_BIN must be empty. Empty → the
+    # shared interactive installation (PATH, then ~/.opencode/bin/opencode).
+    acp_frozen_client_dir: str = ""
     # Empty → <system tmpdir>/swarm-acp-workspaces/<envelope id>. The repo
     # itself is never used as the agent cwd (spike convention).
     acp_workspace_root: str = ""
@@ -163,6 +237,29 @@ class Settings:
             raise ValueError(
                 "SANDBOX_API_URL is required when SANDBOX_ENABLED is true."
             )
+        acp_opencode_bin = os.environ.get("ACP_OPENCODE_BIN", "").strip()
+        frozen_client_dir = os.environ.get("ACP_FROZEN_CLIENT_DIR", "").strip()
+        # Absolute from here on: a systemd EnvironmentFile does not expand
+        # ``~``, and a relative value would otherwise be re-resolved against
+        # the session workspace at spawn (the process cwd), not the service's.
+        if frozen_client_dir:
+            frozen_client_dir = os.path.abspath(Path(frozen_client_dir).expanduser())
+        # The bundle supplies the binary: two answers to "which opencode"
+        # would make the per-dispatch hash check meaningless. Structure is
+        # checked at boot so a wrong path fails the restart, not the first
+        # webhook; the hash is checked by the host before every dispatch.
+        if frozen_client_dir:
+            if acp_opencode_bin:
+                raise ValueError(
+                    "ACP_FROZEN_CLIENT_DIR and ACP_OPENCODE_BIN are mutually "
+                    "exclusive (the frozen bundle supplies the binary)."
+                )
+            for relative in ("bin/opencode", "config"):
+                if not os.path.exists(os.path.join(frozen_client_dir, *relative.split("/"))):
+                    raise ValueError(
+                        f"ACP_FROZEN_CLIENT_DIR must contain {relative!r} "
+                        f"(run scripts/freeze-acp-client.ps1): {frozen_client_dir}"
+                    )
         acp_clone_root = os.environ.get("ACP_CLONE_ROOT", "").strip()
         # Dual agent environments never mix — validated at boot so a
         # misconfiguration surfaces even with ACP_ENABLED=false (where the
@@ -210,7 +307,8 @@ class Settings:
             events_maxlen=events_maxlen,
             events_log_enabled=_env_bool("WEBHOOK_EVENTS_LOG_ENABLED", True),
             acp_enabled=_env_bool("ACP_ENABLED", True),
-            acp_opencode_bin=os.environ.get("ACP_OPENCODE_BIN", "").strip(),
+            acp_opencode_bin=acp_opencode_bin,
+            acp_frozen_client_dir=frozen_client_dir,
             acp_workspace_root=os.environ.get("ACP_WORKSPACE_ROOT", "").strip(),
             acp_clone_root=acp_clone_root,
             acp_step_timeout=float(os.environ.get("ACP_STEP_TIMEOUT", "30")),
