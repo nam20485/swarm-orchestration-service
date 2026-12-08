@@ -191,8 +191,9 @@ _FROZEN_CLIENT_PIN = Path(__file__).resolve().parents[2] / "acp-client" / "pin.j
 def _frozen_client_bin(settings: Settings) -> str:
     """Path of the frozen bundle's binary, after checking it against the pin.
 
-    A binary that does not match — replaced by hand or by an update — refuses
-    the dispatch: nothing is spawned on an unverified harness.
+    A binary that does not match — replaced by hand or by an update — or
+    that cannot be read (missing, a directory, unreadable) refuses the
+    dispatch: nothing is spawned on an unverified harness.
     """
     try:
         pin = json.loads(_FROZEN_CLIENT_PIN.read_text(encoding="utf-8"))
@@ -203,9 +204,17 @@ def _frozen_client_bin(settings: Settings) -> str:
         ) from exc
     binary = Path(settings.acp_frozen_client_dir) / "bin" / "opencode"
     digest = hashlib.sha256()
-    with binary.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
+    try:
+        with binary.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        # The boot check only tests existence: a directory named bin/opencode,
+        # an unreadable file, or a bundle removed after boot lands here.
+        raise AcpHostError(
+            f"frozen opencode binary unreadable at {binary}: {exc} — "
+            "refusing to dispatch; re-run scripts/freeze-acp-client.ps1"
+        ) from exc
     actual = digest.hexdigest()
     if actual != expected:
         raise AcpHostError(
@@ -248,7 +257,9 @@ def build_session_env(settings: Settings) -> dict[str, str]:
     ``config`` — the first host to run frozen mode inherited 128 variables,
     dozens of them the operator's personal API tokens — plus the freeze
     itself: the binary's own update check is disabled and the bundle's
-    ``config`` directory is the only opencode config the session reads.
+    ``config`` directory is the only GLOBAL opencode config directory the
+    session reads (project-level config — a clone's own ``opencode.json`` —
+    still applies).
 
     PAIR_NOTIFY=0 is the PaiR kill switch (pair-integrations I1, 2026-10-27):
     a receiver run from a PaiR-managed terminal otherwise inherits
@@ -524,7 +535,10 @@ class AcpHost:
 
     async def run(self, info: PromptInfo) -> AcpRunResult:
         """Drive one prompt end-to-end; raises :class:`AcpHostError` on failure."""
-        bin_path = resolve_opencode_bin(self._settings)
+        # Off the event loop: hashing the ~275 MB bundle binary is fast warm
+        # but still a blocking read, and run() executes on the uvicorn loop
+        # (same reason as _checkout_is_repo).
+        bin_path = await asyncio.to_thread(resolve_opencode_bin, self._settings)
         sandbox: SandboxWorkspace | None = None
         if self._bridge is not None:
             try:

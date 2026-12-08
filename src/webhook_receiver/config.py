@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 # GitHub webhook payloads are capped at 25 MB.
 _DEFAULT_MAX_BODY_BYTES = 25 * 1024 * 1024
@@ -141,8 +142,9 @@ class Settings:
     # Frozen (dispatch-owned) ACP client: the bundle built by
     # scripts/freeze-acp-client.ps1 — ``<dir>/bin/opencode`` (a byte copy of
     # the pinned binary, checked against acp-client/pin.json before every
-    # dispatch) and ``<dir>/config`` (the only opencode config directory the
-    # session reads). When set, the session environment is the explicit
+    # dispatch) and ``<dir>/config`` (the only GLOBAL opencode config
+    # directory the session reads — a clone's own project config still
+    # applies). When set, the session environment is the explicit
     # allowlist above instead of the inherited one, the binary's own update
     # check is disabled, and ACP_OPENCODE_BIN must be empty. Empty → the
     # shared interactive installation (PATH, then ~/.opencode/bin/opencode).
@@ -237,6 +239,11 @@ class Settings:
             )
         acp_opencode_bin = os.environ.get("ACP_OPENCODE_BIN", "").strip()
         frozen_client_dir = os.environ.get("ACP_FROZEN_CLIENT_DIR", "").strip()
+        # Absolute from here on: a systemd EnvironmentFile does not expand
+        # ``~``, and a relative value would otherwise be re-resolved against
+        # the session workspace at spawn (the process cwd), not the service's.
+        if frozen_client_dir:
+            frozen_client_dir = os.path.abspath(Path(frozen_client_dir).expanduser())
         # The bundle supplies the binary: two answers to "which opencode"
         # would make the per-dispatch hash check meaningless. Structure is
         # checked at boot so a wrong path fails the restart, not the first

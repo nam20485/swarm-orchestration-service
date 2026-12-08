@@ -12,7 +12,7 @@ import json
 import re
 from pathlib import Path
 
-from webhook_receiver import prompt_builder
+from webhook_receiver import acp_host, prompt_builder
 
 ASSETS = Path(__file__).resolve().parents[3] / "acp-client"
 
@@ -27,12 +27,20 @@ class TestPin:
         assert re.fullmatch(r"\d+\.\d+\.\d+", pin["opencode_version"])
         assert re.fullmatch(r"[0-9a-f]{64}", pin["binary_sha256"])
 
+    def test_receiver_resolves_the_committed_pin_by_default(self) -> None:
+        # acp_host locates the pin relative to its own file
+        # (src/webhook_receiver/ -> acp-client/). A layout change must fail
+        # here, not at the first frozen dispatch (review of PR #67).
+        assert acp_host._FROZEN_CLIENT_PIN == ASSETS / "pin.json"
+        assert acp_host._FROZEN_CLIENT_PIN.is_file()
+
 
 class TestFrozenConfig:
     def test_global_config_is_schema_and_model_only(self) -> None:
         # No plugins, MCP servers or instructions ride in the frozen global
-        # config: a dispatched session reads its tools and rules from the
-        # clone alone.
+        # config: those come from the clone's own project config. Global
+        # here is exact — project-level config still applies (review of
+        # PR #67).
         assert sorted(_read_json("config/opencode.json")) == ["$schema", "model"]
 
     def test_config_tree_holds_the_config_and_the_two_map_commands_only(self) -> None:

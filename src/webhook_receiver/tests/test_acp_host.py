@@ -1510,6 +1510,33 @@ class TestFrozenClient:
         with pytest.raises(AcpHostError, match="frozen client pin unreadable"):
             resolve_opencode_bin(self._settings(tmp_path, bundle))
 
+    @pytest.mark.parametrize("damage", ["missing", "a directory named bin/opencode"])
+    def test_unreadable_binary_refuses_to_dispatch_as_a_host_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+    ) -> None:
+        # The boot check only tests existence; what cannot be hashed must
+        # still fail as AcpHostError carrying the remedy, never as a raw
+        # OSError out of run() (review of PR #67).
+        bundle, binary = self._bundle(tmp_path, monkeypatch)
+        binary.unlink()
+        if damage.startswith("a directory"):
+            binary.mkdir()
+        with pytest.raises(AcpHostError, match="unreadable.*re-run scripts/freeze-acp-client"):
+            resolve_opencode_bin(self._settings(tmp_path, bundle))
+
+    def test_missing_binary_fails_the_run_with_a_host_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bundle, binary = self._bundle(tmp_path, monkeypatch)
+        binary.unlink()
+        conn, proc, calls = FakeConn(), FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+
+        with pytest.raises(AcpHostError, match="unreadable"):
+            asyncio.run(AcpHost(self._settings(tmp_path, bundle), EventStore()).run(make_info()))
+
+        assert calls == []
+
     def test_mismatch_is_caught_before_anything_is_spawned(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
