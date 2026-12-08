@@ -115,13 +115,18 @@ completion, what to do and which label advances the cycle.`
 
 - implementation:complete (on a story) — the story's PR exists and claims
   done. Drive it to merged: review the PR with THREE independent code
-  reviewers — child sessions from ONE `execute` call, `Promise.all` over
-  `agent(task, { agent: "swarm-reviewer", schema, label })`, each returning
-  `{ findings: [{ file, line, severity, summary }] }` (child sessions are a
-  standing mechanic below) — and post their deduplicated findings as PR
-  review comments yourself (`gh api repos/<owner>/<repo>/pulls/<n>/
-  comments`); then run /resolve-pr-comments until unresolved threads = 0
-  and /fix-failing-workflows until checks are green; re-read thread state
+  reviewers — child sessions from ONE `execute` call, `Promise.allSettled`
+  over `agent(task, { agent: "swarm-reviewer", schema, label })`, each
+  returning `{ findings: [{ file, line, severity, summary }] }` (child
+  sessions are a standing mechanic below; a failed child costs only its
+  own result — rerun that child, not the group) — and post their
+  deduplicated findings as PR review comments yourself, each anchored to
+  the head SHA: `gh api repos/<owner>/<repo>/pulls/<n>/comments` with
+  `commit_id`, a `path` and a `line` that is part of the diff; a finding
+  outside the diff becomes a `subject_type: "file"` comment on its file,
+  or one comment on the PR as a whole when it names no file; then run
+  /resolve-pr-comments until unresolved threads = 0 and
+  /fix-failing-workflows until checks are green; re-read thread state
   on the head SHA before merging. Before the merge call, run TWO
   independent verifiers (separate from the code reviewers) the same way,
   `agent: "swarm-verifier"`: each runs the merge-readiness checklist below
@@ -192,10 +197,15 @@ Standing mechanics (every state):
 - Child sessions (reviewers, verifiers, any helper) start ONLY from the
   `execute` tool with `agent(task, { agent, schema, label })`, which waits
   for the child and returns its result to the script — never with the
-  `subagent` tool, which returns at once and runs the child in the
-  background, so a turn that ends before that child finishes loses its
-  result. A child starts with no context: its task text carries everything
-  it needs, and `schema` makes it return data instead of prose.
+  `subagent` tool (named `task` in agent definitions), which returns at
+  once and runs the child in the background, so a turn that ends before
+  that child finishes loses its result. This map overrides any agent
+  definition or rule that says to spawn workers through that tool. An
+  `execute` call waiting on `agent()` is not a command under the one-minute
+  rule: that rule is about the shell tool, which the harness moves to the
+  background after two minutes. A child starts with no context: its task
+  text carries everything it needs, and `schema` makes it return data
+  instead of prose.
 - Publish & verify: non-default branch + PR, never push the default branch;
   verify remote reachability before declaring done; close the triggering
   issue only on success.
@@ -632,7 +642,7 @@ Decisions 1–8 are carried content-level from #53's plan doc
     were running (49 child tool-call events in the log) — and the receiver
     kills the process tree on `end_turn`. Decision 14's reviewers and
     verifiers are therefore started from Code Mode: ONE `execute` call per
-    group, `Promise.all` over `agent(task, { agent, schema, label })` with
+    group, `Promise.allSettled` over `agent(task, { agent, schema, label })`
     `agent: "swarm-reviewer"` (three, read-only, findings returned as data)
     and `agent: "swarm-verifier"` (two, bash allowed, RAW command output
     returned as data); the call returns only when every child has finished,
@@ -657,4 +667,13 @@ Decisions 1–8 are carried content-level from #53's plan doc
     still trips the idle watchdog. Remaining untested: the full dispatched
     row (posting comments, the /resolve-pr-comments loop, the merge call)
     under this mechanism — the first real `implementation:complete` run on a
-    fresh clone is that test.
+    fresh clone is that test. **Known inconsistency, not fixed here (review
+    of this PR):** the stamped agent definitions and rules still describe the
+    old mechanism — `.opencode/agents/swarm-orchestrator.md` tells the
+    session to spawn workers through the `task` tool (the pre-rename
+    `subagent`), as does `.agents/rules/lifecycle.md`, and the worker
+    definitions document a `DONE:`/`BLOCKED:`/`VERDICT:` final-report format
+    that the schema-returned path does not use. Porting that loop to
+    `execute` + `agent()` belongs in swarm-context (the stamper) with its
+    mirrors; until then the map names `task` beside `subagent` and states
+    that it overrides those definitions.

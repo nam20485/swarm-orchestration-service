@@ -184,13 +184,24 @@ class TestMapContracts:
         # verifiers are child sessions started from `execute` with
         # agent(), which waits for them and returns their results.
         p = norm(build_orchestration_prompt(make_info("implementation:complete")))
-        # the row names the mechanism and the worker types
-        assert "ONE `execute` call, `Promise.all` over" in p
+        # the row names the mechanism and the worker types; allSettled so a
+        # failed child costs only its own result (review of PR #68)
+        assert "ONE `execute` call, `Promise.allSettled` over" in p
+        assert "a failed child costs only its own result — rerun that child, not the group" in p
+        assert '`Promise.all` over' not in p
         assert 'agent(task, { agent: "swarm-reviewer", schema, label })' in p
         assert '`agent: "swarm-verifier"`' in p
-        # the standing mechanic forbids the background tool, with its reason
+        # a review comment needs a diff anchor; findings outside the diff
+        # have a stated fallback
+        assert "`commit_id`, a `path` and a `line` that is part of the diff" in p
+        assert '`subject_type: "file"` comment on its file' in p
+        # the standing mechanic forbids the background tool under both of its
+        # names, with its reason, and outranks the agent definitions
         assert "start ONLY from the `execute` tool" in p
-        assert "never with the `subagent` tool" in p
+        assert "never with the `subagent` tool (named `task` in agent definitions)" in p
+        assert "overrides any agent definition or rule that says to spawn workers through that tool" in p
+        # the waiting execute call is not a command under the one-minute rule
+        assert "not a command under the one-minute rule" in p
         # the always-background wording must not come back
         assert "subagent reviewers" not in p
         assert "verifier subagents" not in p
