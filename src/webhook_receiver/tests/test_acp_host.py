@@ -392,6 +392,22 @@ class TestRunHappyPath:
         (_, _, _, _, env) = calls[0]
         assert env["PAIR_NOTIFY"] == "0"
 
+    def test_spawns_with_codemode_agents_even_when_parent_disables_it(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        # Decision 15: the map starts its reviewers and verifiers through
+        # agent(), which exists only behind this flag — the dangerous shape
+        # is a parent that switched it off for interactive use.
+        monkeypatch.setenv("OPENCODE_FLAGS", "-codemode_agents")
+        cfg = make_settings(tmp_path)
+        conn, proc, calls = FakeConn(), FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+
+        asyncio.run(AcpHost(cfg, EventStore()).run(make_info()))
+
+        (_, _, _, _, env) = calls[0]
+        assert env["OPENCODE_FLAGS"] == "codemode_agents"
+
     def test_prompt_derived_from_envelope(self, tmp_path, monkeypatch) -> None:
         cfg = make_settings(tmp_path)
         conn, proc, calls = FakeConn(), FakeProc(), []
@@ -1575,4 +1591,5 @@ class TestFrozenClient:
         assert command == str(binary)
         assert env["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
         assert env["OPENCODE_CONFIG_DIR"] == str(bundle / "config")
+        assert env["OPENCODE_FLAGS"] == "codemode_agents"
         assert "AN_UNRELATED_PERSONAL_TOKEN" not in env
