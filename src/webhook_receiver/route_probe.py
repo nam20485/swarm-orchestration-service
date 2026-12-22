@@ -55,8 +55,11 @@ async def fetch_health(url: str, timeout: float = 10.0) -> str:
     instead, and report the route down while GitHub's deliveries succeed.
     """
     async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-        response = await client.get(url)
-    return "" if response.status_code == 200 else f"HTTP {response.status_code}"
+        # Headers only, under a whole-request deadline: the body is unused and
+        # a trickling body would otherwise hold the timer forever.
+        async with asyncio.timeout(timeout), client.stream("GET", url) as response:
+            status = response.status_code
+    return "" if status == 200 else f"HTTP {status}"
 
 
 class RouteProbe:

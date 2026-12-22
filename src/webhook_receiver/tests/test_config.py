@@ -135,9 +135,10 @@ class TestFromEnv:
             with pytest.raises(ValueError, match="WEBHOOK_ROUTE_PROBE_URL"):
                 Settings.from_env()
         monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_URL", "https://funnel.example")
-        monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_INTERVAL", "0")
-        with pytest.raises(ValueError, match="WEBHOOK_ROUTE_PROBE_INTERVAL"):
-            Settings.from_env()
+        for bad_interval in ("0", "-1", "inf", "-inf", "nan"):
+            monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_INTERVAL", bad_interval)
+            with pytest.raises(ValueError, match="WEBHOOK_ROUTE_PROBE_INTERVAL"):
+                Settings.from_env()
 
 
 class TestAcpFromEnv:

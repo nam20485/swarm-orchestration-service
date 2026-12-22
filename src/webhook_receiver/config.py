@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -314,8 +315,10 @@ class Settings:
         route_probe_interval = float(
             os.environ.get("WEBHOOK_ROUTE_PROBE_INTERVAL", "300")
         )
-        if route_probe_interval <= 0:
-            raise ValueError("WEBHOOK_ROUTE_PROBE_INTERVAL must be a positive number.")
+        if not math.isfinite(route_probe_interval) or route_probe_interval <= 0:
+            raise ValueError(
+                "WEBHOOK_ROUTE_PROBE_INTERVAL must be a finite positive number."
+            )
 
         harness_log_level = (
             os.environ.get("ACP_HARNESS_LOG_LEVEL", "info").strip().lower() or "info"

@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import suppress
 from datetime import datetime, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -70,11 +71,21 @@ def make_settings(url: str = "", interval: float = 300.0) -> Settings:
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     status = 200
+    header_delay = 0.0
+    body_delay = 0.0
 
     def do_GET(self) -> None:
+        if self.header_delay:
+            time.sleep(self.header_delay)
         self.send_response(self.status)
-        self.send_header("Content-Length", "0")
+        self.send_header("Content-Length", "4" if self.body_delay else "0")
         self.end_headers()
+        if self.body_delay:
+            try:
+                time.sleep(self.body_delay)
+                self.wfile.write(b"late")
+            except OSError:
+                pass
 
     def log_message(self, *args: object) -> None:
         pass
@@ -84,6 +95,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 def origin() -> Iterator[tuple[str, type[_Handler]]]:
     """A local HTTP origin whose status code the test can change."""
     _Handler.status = 200
+    _Handler.header_delay = 0.0
+    _Handler.body_delay = 0.0
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -267,6 +280,21 @@ class TestFetchHealth:
     def test_other_statuses_are_named(self, origin: tuple[str, type[_Handler]]) -> None:
         origin[1].status = 502
         assert asyncio.run(fetch_health(f"{origin[0]}/health")) == "HTTP 502"
+
+    def test_a_stalled_body_does_not_hold_the_probe(
+        self, origin: tuple[str, type[_Handler]]
+    ) -> None:
+        origin[1].body_delay = 2.0
+        started = time.monotonic()
+        assert asyncio.run(fetch_health(f"{origin[0]}/health", timeout=0.5)) == ""
+        assert time.monotonic() - started < 1.0
+
+    def test_a_slow_header_reply_hits_the_whole_request_deadline(
+        self, origin: tuple[str, type[_Handler]]
+    ) -> None:
+        origin[1].header_delay = 1.5
+        with pytest.raises((TimeoutError, httpx.TimeoutException)):
+            asyncio.run(fetch_health(f"{origin[0]}/health", timeout=0.2))
 
 
 class TestHealthWiring:
