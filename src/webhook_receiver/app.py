@@ -6,7 +6,8 @@ network or via an SSH/compose tunnel):
 
 - ``POST /webhooks/github`` — GitHub App deliveries: HMAC-verified, gated
   (``filters.should_dispatch``), deduped, and enqueued as a PromptInfo.
-- ``GET /health`` — liveness probe.
+- ``GET /health`` — liveness probe; with ``WEBHOOK_ROUTE_PROBE_URL`` set it
+  also reports the public route's state under ``route``.
 - ``GET /events`` — SSE stream (``text/event-stream``) of the EventStore:
   full ring-buffer replay on subscribe, then live fan-out; a ``: keepalive``
   comment is emitted after ``WEBHOOK_EVENTS_KEEPALIVE`` idle seconds. Each
@@ -95,6 +96,7 @@ from webhook_receiver.filters import should_dispatch
 from webhook_receiver.github import verify_signature
 from webhook_receiver.prompt_builder import build_orchestration_prompt
 from webhook_receiver.prompt_queue import PromptInfo, PromptQueue
+from webhook_receiver.route_probe import RouteProbe
 from webhook_receiver.trace_log import resolve_trace_root
 
 logger = logging.getLogger(__name__)
@@ -162,18 +164,28 @@ def create_app(
     queue = prompt_queue or PromptQueue(
         store, host=AcpHost(cfg, store) if cfg.acp_enabled else None
     )
+    probe = (
+        RouteProbe(cfg.route_probe_url, interval=cfg.route_probe_interval)
+        if cfg.route_probe_url
+        else None
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         consumer = asyncio.create_task(
             queue.consume(), name="prompt-queue-consumer"
         )
+        tasks = [consumer]
+        if probe is not None:
+            tasks.append(asyncio.create_task(probe.run(), name="route-probe"))
         try:
             yield
         finally:
-            consumer.cancel()
-            with suppress(asyncio.CancelledError):
-                await consumer
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
 
     app = FastAPI(
         title="Swarm Orchestration GitHub Webhook Receiver",
@@ -182,8 +194,11 @@ def create_app(
     )
 
     @app.get("/health")
-    async def health() -> dict[str, str]:
-        return {"status": "ok"}
+    async def health() -> dict[str, object]:
+        body: dict[str, object] = {"status": "ok"}
+        if probe is not None:
+            body["route"] = probe.snapshot()
+        return body
 
     @app.get("/events")
     async def events() -> StreamingResponse:
