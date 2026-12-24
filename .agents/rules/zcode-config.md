@@ -62,6 +62,7 @@ Documented frontmatter: `name` and `description` (**both required** — a file m
 | Kimi K3 | `low`, `high`, `max` | `max` |
 | DeepSeek V4 | `high`, `max` | `max` |
 | other custom models | a simple on/off toggle, or none | per model config |
+| QwenCloud token plan (`qwen3.8-max` / `qwen3.8-flash`, custom provider `91b0a8e2-…`) | **not in the vendor table** — measured, not documented: `low` accepted and effective on `qwen3.8-flash` (probe P1, 2026-12-24, `effort: "low"` on the wire); `xhigh` observed on `qwen3.8-max` | unmeasured — do not assume the GLM default of `max` carries over |
 
 `off` is **not** a documented level for any of these, so `thoughtLevel: off` on `GLM-5.3-Flash` is
 unsupported — which corroborates from documentation the "blocks GLM-5.3-Flash worker spawning
@@ -89,7 +90,7 @@ example:
 | `account:<plan>/<modelId>` | **Known good.** `account:zai-individual-coding-plan/GLM-5.3-Flash` is used by `~/.zcode/agents/developer.md` and `qa-tester.md`, and `account:` scopes are enumerated by the shipped template `/opt/ZCode/resources/config/provider/zcode-builtin.json` (`zai-individual-coding-plan`, `zai-team-coding-plan`, `zai-start-plan`, `zai-offpeak-idle-plan`, and the four `bigmodel-` equivalents) |
 | bare `<modelId>` | Loads (`~/.zcode/agents/code-reviewer.md`: `model: GLM-5.3-Flash`) but resolves through the ambient default provider — ambiguous when several providers carry the same id (`GLM-5.3-Flash` appears under four) |
 | `inherit` | Documented; follows the primary agent's model. Wrong for cost-pinned workers |
-| `<uuid>/<modelId>` (custom provider) | **Unverified as a def string.** Used by `swarm-orchestrator.md` (`91b0a8e2-…/qwen3.8-max`). Telemetry resolves `providerId` to the bare UUID for real sessions, but no shipped or working def example exists |
+| `<uuid>/<modelId>` (custom provider) | **Known good — verified 2026-12-24 (probe P1).** A throwaway worker def on `91b0a8e2-…/qwen3.8-flash` spawned clean (1 tool call, `DONE:` reply) and its telemetry carried `providerId 91b0a8e2-…`, `modelId qwen3.8-flash`, `thinking {"type":"enabled"}`, `effort: "low"`. All seven `swarm-*.md` defs use this form since the Qwen migration |
 | `custom:<urlencoded-provider>:<modelId>` | Legacy; still in the parent template `nam20485/swarm-context`. Do not write it into new defs |
 | `builtin:<plan>` | **Registry key, not a selection** — fails with `provider-not-found` |
 
@@ -150,15 +151,19 @@ is itself the signal that it failed before any model call.
   2026-10-18 against `~/.zcode/cli/rollout/`).** King-model telemetry
   (`model-io-sess_subagent_agent_35e20c2f…`, 2026-09-14; `providerId 91b0a8e2-…`,
   `modelId qwen3.8-max`) carries `request.body.thinking {"type":"enabled"}` with
-  `output_config.effort "xhigh"` — the level is on the wire, not dropped by ZCode. Caveat: those
-  requests predate the def's `thoughtLevel: xhigh` (added 2026-09-27, `1241f28`), so the custom
-  provider's own default equally explains them (the opencode-side mirror of this provider
-  configures `reasoning_effort: "xhigh"` explicitly). Low harm either way — the king gets
-  xhigh-class reasoning regardless; if the attribution ever matters, the discriminator is one
-  throwaway spawn with the def flipped to `high` and a look at the resulting `effort`.
-- **Custom-provider (UUID) def syntax unverified** — `swarm-orchestrator.md` uses
-  `91b0a8e2-…/qwen3.8-max`. Cheapest discriminator: a throwaway def on `91b0a8e2-…/qwen3.8-flash`
-  (same provider, cheap model) plus a one-line spawn — not a `$swarm` run on the king model.
+  `output_config.effort "xhigh"` — the level is on the wire, not dropped by ZCode.
+  **Attribution caveat narrowed 2026-12-24 (probe P1):** those requests predate the def's
+  `thoughtLevel: xhigh` (added 2026-09-27, `1241f28`), so the custom provider's own default
+  equally explained them. P1 then proved the mechanism on that same provider — a worker def
+  setting `thoughtLevel: low` produced `effort: "low"` in the request body — so the def field
+  does drive the wire and is not silently dropped. The king's `xhigh` is attributed to the def
+  with high confidence. What is still unmeasured is the provider's **own default** level, i.e.
+  the cost of *omitting* the field; do not assume omitting it is cheap.
+- **Custom-provider (UUID) def syntax — CLOSED 2026-12-24 (probe P1).** The discriminator
+  this entry prescribed was run exactly as written: a throwaway def on
+  `91b0a8e2-…/qwen3.8-flash` plus a one-line spawn, not a `$swarm` run on the king model.
+  It spawned clean and wrote subagent telemetry, so the form is known good for workers.
+  The probe def was deleted afterwards.
 - **`swarm-researcher.md` declares `mcpServers: [web-reader, web-search-prime, zread]`**, and those
   three Z.AI servers were observed failing to connect on 2026-09-27 (harness WARN `server unavailable
   key=web-reader|zread|web-search-prime type=remote status=failed`). Per the docs a disconnected
