@@ -3,7 +3,8 @@
 <#
 .SYNOPSIS
     Pester 5 unit tests for strip-model-settings.ps1 (v2 layout: strip the
-    per-tier pins, stamp the root opencode.json dispatch pin).
+    overriding pins, keep the swarm roster's tiering, stamp the root
+    opencode.json dispatch pin).
 #>
 
 BeforeAll {
@@ -22,7 +23,7 @@ Describe 'strip-model-settings.ps1' {
         }
     }
 
-    It 'stamps the root opencode.json model pin (v2 layout, O1 default)' {
+    It 'stamps the root opencode.json model pin (v2 layout, D4 default)' {
         $agentsDir = Join-Path $script:FixtureRoot '.opencode/agents'
         New-Item -ItemType Directory -Path $agentsDir -Force | Out-Null
         # The template stamps glm-5.2 for interactive clones; dispatched
@@ -45,7 +46,7 @@ Describe 'strip-model-settings.ps1' {
         & $script:ScriptPath -RepoRoot $script:FixtureRoot | Out-Null
 
         $doc = Get-Content -LiteralPath $root -Raw | ConvertFrom-Json
-        $doc.model | Should -Be 'zai-coding-plan/glm-5.3'
+        $doc.model | Should -Be 'alibaba-token-plan/qwen3.8-max'
         # small_model and everything else ride the template untouched.
         $doc.small_model | Should -Be 'zai-coding-plan/glm-4.5-air'
         $doc.default_agent | Should -Be 'swarm-orchestrator'
@@ -66,7 +67,7 @@ Describe 'strip-model-settings.ps1' {
         & $script:ScriptPath -RepoRoot $script:FixtureRoot | Out-Null
 
         $doc = Get-Content -LiteralPath $root -Raw | ConvertFrom-Json
-        $doc.model | Should -Be 'zai-coding-plan/glm-5.3'
+        $doc.model | Should -Be 'alibaba-token-plan/qwen3.8-max'
         $doc.default_agent | Should -Be 'swarm-orchestrator'
     }
 
@@ -75,7 +76,7 @@ Describe 'strip-model-settings.ps1' {
         $content = @'
 {
   "default_agent": "swarm-orchestrator",
-  "model": "zai-coding-plan/glm-5.3"
+  "model": "alibaba-token-plan/qwen3.8-max"
 }
 '@
         Set-Content -LiteralPath $root -Value $content -NoNewline
@@ -109,6 +110,39 @@ Body text mentioning model: inline that must survive.
         $frontmatter[1..($fenceEnd - 1)] | Where-Object { $_ -match '^model:\s*\S' } | Should -Be @()
         # ...but the body line mentioning model: survives.
         (Get-Content -LiteralPath $agent -Raw) | Should -Match 'Body text mentioning model: inline'
+    }
+
+    It 'preserves swarm-*.md frontmatter pins (D2a) and strips the others' {
+        $agentsDir = Join-Path $script:FixtureRoot '.opencode/agents'
+        New-Item -ItemType Directory -Path $agentsDir -Force | Out-Null
+        $root = Join-Path $script:FixtureRoot 'opencode.json'
+        Set-Content -LiteralPath $root -Value ('{' + "`n" + '  "model": "zai-coding-plan/glm-5.2"' + "`n" + '}') -NoNewline
+        $swarm = Join-Path $agentsDir 'swarm-agent.md'
+        @'
+---
+description: a swarm worker
+model: alibaba-token-plan/qwen3.8-flash
+mode: subagent
+---
+'@ | Set-Content -LiteralPath $swarm
+        $worker = Join-Path $agentsDir 'worker.md'
+        @'
+---
+description: a non-swarm worker
+model: zai-coding-plan/glm-5.3-flash
+mode: subagent
+---
+'@ | Set-Content -LiteralPath $worker
+        $swarmBefore = Get-Content -LiteralPath $swarm -Raw
+
+        $out = (& $script:ScriptPath -RepoRoot $script:FixtureRoot *>&1) | Out-String
+
+        # D2a: the roster file is never touched, so its cheap-tier pin survives.
+        (Get-Content -LiteralPath $swarm -Raw) | Should -Be $swarmBefore
+        $out | Should -Match 'swarm pin preserved'
+        # Every other def keeps the old contract: pin gone, stamped root pin prevails.
+        (Get-Content -LiteralPath $worker -Raw) | Should -Not -Match '(?m)^model:'
+        (Get-Content -LiteralPath $root -Raw | ConvertFrom-Json).model | Should -Be 'alibaba-token-plan/qwen3.8-max'
     }
 
     It 'strips legacy .opencode/opencode.jsonc pins (pre-v2 clones)' {
@@ -152,8 +186,8 @@ Body text mentioning model: inline that must survive.
         $root = Join-Path $script:FixtureRoot 'opencode.json'
         Set-Content -LiteralPath $root -Value ('{' + "`n" + '  "model": "old"' + "`n" + '}') -NoNewline
 
-        & $script:ScriptPath -RepoRoot $script:FixtureRoot -PinModel 'zai-coding-plan/glm-5.4' | Out-Null
+        & $script:ScriptPath -RepoRoot $script:FixtureRoot -PinModel 'alibaba-token-plan/qwen3.8-flash' | Out-Null
 
-        (Get-Content -LiteralPath $root -Raw | ConvertFrom-Json).model | Should -Be 'zai-coding-plan/glm-5.4'
+        (Get-Content -LiteralPath $root -Raw | ConvertFrom-Json).model | Should -Be 'alibaba-token-plan/qwen3.8-flash'
     }
 }

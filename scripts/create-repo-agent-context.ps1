@@ -27,9 +27,11 @@
          (relax template `ask` -> `allow` so headless orchestrator dispatches
            never block on an unanswerable permission ask; preserves `deny`)
        3.5. strip-model-settings.ps1 -RepoRoot <clonePath>
-          (strip every agent `model:` pin + legacy project-config `model` /
-            `small_model` keys, then stamp the root opencode.json `model`
-            pin to the dispatch default zai-coding-plan/glm-5.3 (O1) — the
+          (strip the non-swarm agent `model:` pins + legacy project-config
+            `model` / `small_model` keys — the .opencode/agents/swarm-*.md
+            roster keeps its pins (D2a), so the king/workers tiering survives
+            minting — then stamp the root opencode.json `model` pin to the
+            dispatch default alibaba-token-plan/qwen3.8-max (D4) — the
             stamped pin is the dispatch-owned model selection under opencode
             v2; the template's per-tier models are kept in the template for
             non-orchestrator interactive clones)
@@ -272,12 +274,14 @@ foreach ($clonePath in $clonePaths) {
     & $permScript @permParams
     Write-Host ' done' -ForegroundColor Green
 
-    # Step 3.5: Normalize model settings — strip the overriding pins (agent
-    # frontmatter `model:` + legacy project config `model`/`small_model`),
+    # Step 3.5: Normalize model settings — strip the overriding pins (non-swarm
+    # agent frontmatter `model:` + legacy project config `model`/`small_model`),
     # then stamp the root opencode.json `model` pin to the dispatch default
-    # (O1, zai-coding-plan/glm-5.3). MUST run before the seed-commit amend so
-    # the normalized config ships in the pushed commit. With the frontmatter
-    # pins gone the stamped root pin is the effective model (opencode v2
+    # (D4, alibaba-token-plan/qwen3.8-max). The .opencode/agents/swarm-*.md
+    # roster keeps its pins (D2a), so the king-max / workers-flash tiering
+    # survives minting. MUST run before the seed-commit amend so the normalized
+    # config ships in the pushed commit. With the other frontmatter pins gone
+    # the stamped root pin is the effective model (opencode v2
     # reads the root opencode.json; .opencode/opencode.jsonc is dead config).
     # The template itself keeps its models for non-orchestrator interactive
     # clones. See strip-model-settings.ps1 for the root cause.
