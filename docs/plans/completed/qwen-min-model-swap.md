@@ -10,8 +10,9 @@ and the upstream base
 probes ran (P1, P2b, P3), the bundle was re-frozen, the receiver restarted, and a
 cold ACP smoke passed. Owner confirmed 2026-12-24: **keep BOTH harnesses — ZCode
 is not retired**; D2a, D3 yes, D5 comment; D4 resolved to D4-iv.
-**Still owner-gated:** the Harness-tool soft-boundary decision in the risk table
-below — documented, not mitigated.
+**Correction (2026-12-24, upstream `d707666`):** the Harness-tool risk below was
+overstated. Automatic invocation needs a Responses-API client, and the pinned
+opencode path is Chat-Completions-only, so the denies hold. See the revised row.
 Date: 2026-12-24
 Branch: `dev/convert-qwen` (merged and deleted)
 
