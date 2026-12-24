@@ -2,7 +2,7 @@
 name: "swarm-verifier"
 description: "Read-only-plus-Bash swarm worker that runs the goal's verification commands and reports pass/fail with exact output. Proves whether a round met its Done-when criteria; never fixes failures."
 color: purple
-model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+model: 91b0a8e2-0f6e-4c15-9047-77d99187a400/qwen3.8-flash
 thoughtLevel: low
 injectAgentsMd: false
 tools: [Read, Grep, Glob, Bash]

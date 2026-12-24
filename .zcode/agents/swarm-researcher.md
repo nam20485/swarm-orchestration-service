@@ -2,11 +2,11 @@
 name: "swarm-researcher"
 description: "Read-only swarm worker for codebase investigation and web/documentation research. Returns findings with exact paths, symbols, and source URLs. Cannot modify files."
 color: blue
-model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+model: 91b0a8e2-0f6e-4c15-9047-77d99187a400/qwen3.8-flash
 thoughtLevel: low
 injectAgentsMd: false
-tools: [Read, Grep, Glob, WebFetch, WebSearch, mcp__web-reader__webReader, mcp__web-search-prime__web_search_prime, mcp__zread__get_repo_structure, mcp__zread__read_file, mcp__zread__search_doc]
-mcpServers: [web-reader, web-search-prime, zread]
+tools: [Read, Grep, Glob, WebFetch, WebSearch, mcp__exa__web_search_exa, mcp__exa__web_fetch_exa, mcp__exa__get_code_context_exa, mcp__exa__crawling_exa]
+mcpServers: [exa]
 maxTurns: 25
 ---
 

@@ -4,7 +4,7 @@
 <#
 .SYNOPSIS
     Normalize model settings in a freshly cloned orchestrator-dispatched instance:
-    strip the per-tier pins, stamp the dispatch pin.
+    strip the overriding pins, keep the swarm tiering, stamp the dispatch pin.
 
 .DESCRIPTION
     opencode resolves the effective model in precedence order: built-in <
@@ -16,18 +16,29 @@
     seeds repos that are NOT driven by the dispatch pipeline and would otherwise
     be left with no model settings at all. But on headless dispatches the
     receiver owns model selection: the stamped root `opencode.json` `model` pin
-    (O1, `zai-coding-plan/glm-5.3` — docs/plans/charlie68-incident-followups.md)
+    (D4, `alibaba-token-plan/qwen3.8-max` — docs/plans/qwen-min-model-swap.md)
     is the dispatch default, and any agent frontmatter pin would override it.
 
-    This script therefore does two things to the cloned instance:
+    The swarm roster is the deliberate exception (D2a): `swarm-orchestrator`
+    pins the king model and the six `swarm-*` workers pin the cheap tier, so
+    that per-tier mix IS the dispatch policy. Stripping it would put every
+    worker on the stamped root pin, so those files are left untouched.
+
+    This script therefore does three things to the cloned instance:
 
       1. STRIP the overriding pins: agent frontmatter (.opencode/agents/*.md)
-         top-level `model:` lines are deleted (the agent then inherits the
-         project-config model), and legacy project config
+         top-level `model:` lines are deleted — except in the swarm roster,
+         files named `swarm-*.md`, whose pins are preserved (see 2). A stripped
+         agent inherits the project-config model. Legacy project config
          (.opencode/opencode.jsonc/.json — the v1 config location) top-level
-         `model`/`small_model` keys are deleted (JSONC comma hygiene included).
+         `model`/`small_model` keys are also deleted (JSONC comma hygiene
+         included).
 
-      2. STAMP the dispatch pin: the root `opencode.json` (v2's config
+      2. PRESERVE the swarm roster: each `swarm-*.md` agent def is left
+         byte-identical and reported, so its frontmatter pin still wins over
+         the stamped root pin in the clone.
+
+      3. STAMP the dispatch pin: the root `opencode.json` (v2's config
          location, stamped by the template) top-level `"model"` key is set to
          -PinModel. A missing root file is left missing (pre-migration clones
          are an S3 fleet decision, not this script's job) and reported.
@@ -45,7 +56,8 @@
 
 .PARAMETER PinModel
     The dispatch model pin stamped into the root opencode.json `model` key.
-    Default `zai-coding-plan/glm-5.3` (owner decision O1, 2026-10-24).
+    Default `alibaba-token-plan/qwen3.8-max` (docs/plans/qwen-min-model-swap.md
+    D2/D4, 2026-12-24).
 
 .PARAMETER DryRun
     Log planned operations without touching the filesystem.
@@ -61,7 +73,8 @@
     permissions but BEFORE the seed-commit amend, so the normalized models ship
     in the pushed seed commit. Sibling override to apply-headless-permissions.ps1.
     Root cause: opencode precedence makes agent frontmatter `model:` the decisive
-    layer, so every frontmatter pin defeats the stamped root-config model.
+    layer, so a stray pin defeats the stamped root-config model — which is why
+    the non-swarm pins are stripped and the swarm roster's tiering is kept.
 #>
 
 [CmdletBinding()]
@@ -70,9 +83,9 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$RepoRoot,
 
-    [Parameter(HelpMessage = 'Dispatch model pin stamped into the root opencode.json (O1 default).')]
+    [Parameter(HelpMessage = 'Dispatch model pin stamped into the root opencode.json (D4 default).')]
     [ValidateNotNullOrEmpty()]
-    [string]$PinModel = 'zai-coding-plan/glm-5.3',
+    [string]$PinModel = 'alibaba-token-plan/qwen3.8-max',
 
     [Parameter(HelpMessage = 'Log planned operations without touching the filesystem.')]
     [switch]$DryRun
@@ -99,7 +112,7 @@ if (-not (Test-Path -LiteralPath $RepoRoot)) {
 $resolvedRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 Write-Host "RepoRoot: $resolvedRoot" -ForegroundColor DarkGray
 
-# ── 1. Agent frontmatter: remove top-level `model:` lines ────────────────────
+# ── 1. Agent frontmatter: remove top-level `model:` lines (swarm roster kept) ─
 
 $agentsDir = Join-Path $resolvedRoot '.opencode/agents'
 $totalStripped = 0
@@ -108,6 +121,13 @@ $agentsTouched = 0
 if (Test-Path -LiteralPath $agentsDir) {
     $agentFiles = @(Get-ChildItem -LiteralPath $agentsDir -File -Filter '*.md' -Force)
     foreach ($file in $agentFiles) {
+        # D2a: the swarm roster's king/workers pins are the intended dispatch
+        # policy, not an override to defeat, so those files are never touched.
+        if ($file.BaseName -like 'swarm-*') {
+            Write-Host " $($file.Name): swarm pin preserved (D2a)" -ForegroundColor DarkGray
+            continue
+        }
+
         $path = $file.FullName
         $raw = [System.IO.File]::ReadAllText($path, $utf8NoBom)
 

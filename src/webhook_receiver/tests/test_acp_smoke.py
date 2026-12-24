@@ -59,6 +59,9 @@ class TestBuildSettings:
 
     def test_acp_env_applies(self, monkeypatch) -> None:
         monkeypatch.delenv("OS_WEBHOOK_SECRET", raising=False)
+        # An ambient ACP_FROZEN_CLIENT_DIR (a host running frozen dispatch) is
+        # mutually exclusive with ACP_OPENCODE_BIN and would fail the boot check.
+        monkeypatch.delenv("ACP_FROZEN_CLIENT_DIR", raising=False)
         monkeypatch.setenv("ACP_OPENCODE_BIN", "/bin/oc")
         assert smoke.build_settings().acp_opencode_bin == "/bin/oc"
 

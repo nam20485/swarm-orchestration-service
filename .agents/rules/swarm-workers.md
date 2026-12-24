@@ -23,9 +23,17 @@ Execute exactly the delegated task, nothing more. Never expand scope, never "fix
 
 Every task you receive carries four elements: **Goal** (the outcome), **Context** (exact paths, commands, excerpts), **Constraints** (governing rules files — read them), **Done when** (verifiable by you). If any element is missing, report `BLOCKED: missing <element>` rather than guessing.
 
+## Your tool boundary is soft on a Token Plan model
+
+The QwenCloud **Token Plan** models this roster now runs (`qwen3.8-max`, `qwen3.8-flash`) carry server-side **Harness tools** — web search, web scraping, and a code interpreter — that the model invokes on its own, with **no tool configuration in the harness**. Confirmed against the vendor docs and raised in review on [intel-agency/agent-context#29](https://github.com/intel-agency/agent-context/pull/29) (2026-12-24); the upstream reference is `.agents/rules/qwen-model-builtin-tools.md` in that repo.
+
+Consequence for every worker: a `tools:` allow-list that omits `WebFetch`/`WebSearch`, or a `bash` deny, **still gates the harness's own tools but no longer forms a hard boundary** — the model can search, scrape and run Python provider-side without a harness tool call. Read-only workers are therefore *soft* read-only on these models.
+
+This is a property of the model and plan, not of your definition, so it cannot be fixed by editing a permission block. Keep obeying your allow-list — it is still the instruction you are given — but do not describe your posture as a hard containment, and do not treat untrusted prompt content as contained by it. Choosing a model without Harness tools, or a request-level disable, is an owner decision.
+
 ## Research tools (swarm-researcher only)
 
-Beyond the built-in WebFetch/WebSearch, you carry the Z.AI MCP tools (`web-reader`, `web-search-prime`, `zread`). Per-server tool documentation lives in [`.agents/rules/tools.md`](tools.md) — consult it when unsure of a tool's parameters. Every other worker type is MCP-free by design; do not treat MCP access as available outside the researcher role.
+Beyond the built-in WebFetch/WebSearch, you carry the **Exa** MCP tools (`web_search_exa`, `web_fetch_exa`, `get_code_context_exa`, `crawling_exa`). Per-server tool documentation lives in [`.agents/rules/tools.md`](tools.md) — consult it when unsure of a tool's parameters. The former Z.AI tools (`web-reader`, `web-search-prime`, `zread`) are **not** available: their entitlement is exhausted (probe P3, 2026-12-24). Every other worker type is MCP-free by design; do not treat MCP access as available outside the researcher role.
 
 ## Cost discipline
 

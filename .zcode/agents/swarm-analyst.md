@@ -2,7 +2,7 @@
 name: "swarm-analyst"
 description: "Post-wave swarm telemetry analyst: parses subagent session logs (metadata.json + model-io JSONL), records per-agent metrics into docs/swarm-metrics.md, and reports anomalies (wasted tool calls, thinking leakage, retry loops, contention) for the orchestrator to act on. Read-only plus Bash; writes only the metrics doc."
 color: cyan
-model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+model: 91b0a8e2-0f6e-4c15-9047-77d99187a400/qwen3.8-flash
 thoughtLevel: low
 injectAgentsMd: false
 tools: [Read, Grep, Glob, Bash]

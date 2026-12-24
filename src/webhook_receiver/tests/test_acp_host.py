@@ -1440,6 +1440,7 @@ class TestBuildSessionEnv:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("Z_AI_API_KEY", "fake-zai-key-for-testing")
+        monkeypatch.setenv("ALIBABA_TOKEN_PLAN_API_KEY", "fake-alibaba-key-for-testing")
         monkeypatch.setenv("AN_UNRELATED_PERSONAL_TOKEN", "must-not-leak")
         monkeypatch.setenv("OS_WEBHOOK_SECRET", "fake-secret-for-testing")
         # inherited values must not undo the freeze
@@ -1456,6 +1457,7 @@ class TestBuildSessionEnv:
         assert env["OPENCODE_FLAGS"] == "codemode_agents"
         assert env["PAIR_NOTIFY"] == "0"
         assert env["Z_AI_API_KEY"] == "fake-zai-key-for-testing"
+        assert env["ALIBABA_TOKEN_PLAN_API_KEY"] == "fake-alibaba-key-for-testing"
         assert env["PATH"] == os.environ["PATH"]
         assert "AN_UNRELATED_PERSONAL_TOKEN" not in env
         assert "OS_WEBHOOK_SECRET" not in env

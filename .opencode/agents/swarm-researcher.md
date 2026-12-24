@@ -1,7 +1,7 @@
 ---
 description: Read-only swarm worker for codebase investigation and web/documentation research. Returns findings with exact paths, symbols, and source URLs. Cannot modify files.
 mode: subagent
-model: zai-coding-plan/glm-5.3-flash
+model: alibaba-token-plan/qwen3.8-flash
 color: accent
 temperature: 0.2
 permission:
@@ -15,9 +15,9 @@ permission:
   todowrite: deny
   webfetch: allow
   websearch: allow
-  zread: allow
-  web-reader: allow
-  web-search-prime: allow
+  zread: deny              # z.ai DevPack balance exhausted 2026-12-24 (probe P3):
+  web-reader: deny         # all three answer 1113 "Insufficient balance or no
+  web-search-prime: deny   # resource package". Mirrors the ZCode def's Exa-only grant.
   exa: allow
   skill: deny
   question: deny           # workers cannot converse — blockers go in the report
