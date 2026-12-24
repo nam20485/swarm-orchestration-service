@@ -2,7 +2,7 @@
 name: "swarm-implementer"
 description: "Swarm worker that edits files and runs build/test commands for one delegated implementation task with explicit Done-when criteria. Use for any task that must change the working tree."
 color: green
-model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+model: 91b0a8e2-0f6e-4c15-9047-77d99187a400/qwen3.8-flash
 thoughtLevel: low
 injectAgentsMd: false
 tools: [Read, Grep, Glob, Edit, Write, Bash]

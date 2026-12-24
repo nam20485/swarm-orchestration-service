@@ -2,7 +2,7 @@
 name: "swarm-reviewer"
 description: "Read-only swarm worker that reviews a diff or file set for correctness, security, and quality, reporting severity-ranked findings. Never fixes what it finds."
 color: orange
-model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+model: 91b0a8e2-0f6e-4c15-9047-77d99187a400/qwen3.8-flash
 thoughtLevel: low
 injectAgentsMd: false
 tools: [Read, Grep, Glob, Bash]

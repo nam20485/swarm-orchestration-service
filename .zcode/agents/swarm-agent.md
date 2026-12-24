@@ -2,7 +2,7 @@
 name: "swarm-agent"
 description: "Generic least-privilege swarm worker: read-only analysis, search, and reporting for one delegated task. Extend this definition (copy it, add only the tools the task needs) when a task requires writing, running commands, or web access."
 color: yellow
-model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+model: 91b0a8e2-0f6e-4c15-9047-77d99187a400/qwen3.8-flash
 thoughtLevel: low
 injectAgentsMd: false
 tools: [Read, Grep, Glob]
