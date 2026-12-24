@@ -147,8 +147,8 @@ is itself the signal that it failed before any model call.
 
 ## Open items
 
-- **King's `thoughtLevel: xhigh` — settled on the wire; attribution caveat stands (checked
-  2026-10-18 against `~/.zcode/cli/rollout/`).** King-model telemetry
+- **Queen's `thoughtLevel: xhigh` — settled on the wire; attribution caveat stands (checked
+  2026-10-18 against `~/.zcode/cli/rollout/`).** Queen-model telemetry
   (`model-io-sess_subagent_agent_35e20c2f…`, 2026-09-14; `providerId 91b0a8e2-…`,
   `modelId qwen3.8-max`) carries `request.body.thinking {"type":"enabled"}` with
   `output_config.effort "xhigh"` — the level is on the wire, not dropped by ZCode.
@@ -156,12 +156,12 @@ is itself the signal that it failed before any model call.
   `thoughtLevel: xhigh` (added 2026-09-27, `1241f28`), so the custom provider's own default
   equally explained them. P1 then proved the mechanism on that same provider — a worker def
   setting `thoughtLevel: low` produced `effort: "low"` in the request body — so the def field
-  does drive the wire and is not silently dropped. The king's `xhigh` is attributed to the def
+  does drive the wire and is not silently dropped. The queen's `xhigh` is attributed to the def
   with high confidence. What is still unmeasured is the provider's **own default** level, i.e.
   the cost of *omitting* the field; do not assume omitting it is cheap.
 - **Custom-provider (UUID) def syntax — CLOSED 2026-12-24 (probe P1).** The discriminator
   this entry prescribed was run exactly as written: a throwaway def on
-  `91b0a8e2-…/qwen3.8-flash` plus a one-line spawn, not a `$swarm` run on the king model.
+  `91b0a8e2-…/qwen3.8-flash` plus a one-line spawn, not a `$swarm` run on the queen model.
   It spawned clean and wrote subagent telemetry, so the form is known good for workers.
   The probe def was deleted afterwards.
 - **`swarm-researcher.md`'s dead MCP declaration — CLOSED 2026-12-24 (probe P3).** The three Z.AI
