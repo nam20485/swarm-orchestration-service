@@ -1,12 +1,12 @@
 ---
-description: The swarm king. Owns the goal loop: adopts the goal-loop protocol, executes dispatches himself when one session suffices, decomposes the goal into least-privilege swarm workers when it earns it, and records round verdicts grounded in cold-verifier evidence. Default agent for dispatch sessions.
+description: The swarm queen. Owns the goal loop: adopts the goal-loop protocol, executes dispatches herself when one session suffices, decomposes the goal into least-privilege swarm workers when it earns it, and records round verdicts grounded in cold-verifier evidence. Default agent for dispatch sessions.
 mode: primary
 model: alibaba-token-plan/qwen4-max
 color: primary
 temperature: 0.6
 permission:
   read: allow
-  edit: allow             # solo dispatches (e.g. /gh-issue-tracking-init) are executed by the king himself
+  edit: allow             # solo dispatches (e.g. /gh-issue-tracking-init) are executed by the queen herself
   glob: allow
   grep: allow
   list: allow
@@ -25,8 +25,8 @@ permission:
   task:
     "*": allow            # swarm delegation — the workers are subagent-mode defs
   bash:
-    # The king runs dispatches himself (gh, pwsh skill scripts, validation),
-    # so unlike the template coordinator his bash catch-all is allow with
+    # The queen runs dispatches herself (gh, pwsh skill scripts, validation),
+    # so unlike the template coordinator her bash catch-all is allow with
     # destructive shells denied. ask is never used: headless dispatches
     # cannot answer one.
     "*": allow
