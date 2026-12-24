@@ -1,9 +1,12 @@
 # Plan: min Qwen model swap (option 1b)
 
-Status: IN PROGRESS — scope owner-selected 2026-12-24 ("both harnesses + dispatch
-chain"). Owner confirmed 2026-12-24: **keep BOTH harnesses — ZCode is not
-retired**; D2a, D3 yes, D5 comment. D4 resolved to D4-iv and proven by P2b.
-Stage B in implementation; Stage A gated on P1 (owner runs the ZCode GUI probe).
+Status: IMPLEMENTED — in review on
+[swarm-orchestration-service#70](https://github.com/nam20485/swarm-orchestration-service/pull/70).
+Stages A and B are committed; Stage C is the template counterpart
+[swarm-context#16](https://github.com/nam20485/swarm-context/pull/16). All three
+probes ran (P1, P2b, P3), the bundle was re-frozen, the receiver restarted, and a
+cold ACP smoke passed. Owner confirmed 2026-12-24: **keep BOTH harnesses — ZCode
+is not retired**; D2a, D3 yes, D5 comment; D4 resolved to D4-iv.
 Date: 2026-12-24
 Branch: `dev/convert-qwen`
 

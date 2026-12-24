@@ -1,9 +1,10 @@
 # Qwen migration — strategy options
 
-Status: PROPOSED — option choice is owner-gated. The owner selected the **min**
-scope (option 1b) on 2026-12-24; its dev plan is
-[`qwen-min-model-swap.md`](qwen-min-model-swap.md). Options A, B and 2 are
-recorded here as the sequels, not as work in flight.
+Status: DECIDED — the owner selected the **min** scope (option 1b) on 2026-12-24
+and rejected option A ("not opencode, I want to keep using ZCode") and the
+anthropic-proxy credential workaround. 1b is implemented and in review; its dev
+plan is [`qwen-min-model-swap.md`](qwen-min-model-swap.md). Options B and 2 remain
+recorded as sequels, not work in flight.
 Date: 2026-12-24
 Branch: `dev/convert-qwen`
 Evidence base: every claim below was read first-hand on 2026-12-24 from this

@@ -54,12 +54,13 @@ Two states, two places:
     conversion, plus the cross-cutting items and the probe register P1–P5.
     Records why the dispatch path drives opencode rather than ZCode, and why
     the strip script destroys the king's Qwen pin at mint time.
-  - [`qwen-min-model-swap.md`](qwen-min-model-swap.md) — PLAN (owner-selected
-    scope 2026-12-24, implementation not started); the option 1b dev plan:
-    king `qwen3.8-max` / workers `qwen3.8-flash` on both harnesses plus the
-    dispatch pin chain. Five owner-gated decisions (D1 `thoughtLevel`, D2 the
-    strip script's contract, D3 the non-swarm octet, D4 provider location,
-    D5 the inert canary), probe-first stages, and the verification ladder.
+  - [`qwen-min-model-swap.md`](qwen-min-model-swap.md) — IMPLEMENTED, in review
+    (2026-12-24); the option 1b dev plan: king `qwen3.8-max` / workers
+    `qwen3.8-flash` on both harnesses plus the dispatch pin chain. Stages A and B
+    are committed, P1/P2b/P3 all ran, the bundle was re-frozen and the receiver
+    restarted with a passing cold smoke; Stage C is the template counterpart PR.
+    Carries the decision log (D1–D5), the probe evidence and the measured
+    reasoning/cost figures.
   - [`skill-plan.md`](skill-plan.md) — REVISED (Option A selected; the owner
     answers are recorded under Design decisions); the natural-language
     orchestration skill awaits implementation.
