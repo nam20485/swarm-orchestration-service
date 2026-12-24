@@ -5,7 +5,7 @@
     "AGENTS.md"
   ],
   "default_agent": "swarm-orchestrator",
-  "model": "alibaba-token-plan/qwen3.8-max",
+  "model": "alibaba-token-plan/qwen4-max",
   // v2 ruleset: {action, resource, effect} per rule, replacing the v1
   // permission map ({tool: "allow"}). Dropped small_model (zai-coding-plan/
   // glm-4.5-air) — v2.2.0 omits it from the effective config entirely.

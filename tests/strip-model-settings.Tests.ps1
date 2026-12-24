@@ -46,7 +46,7 @@ Describe 'strip-model-settings.ps1' {
         & $script:ScriptPath -RepoRoot $script:FixtureRoot | Out-Null
 
         $doc = Get-Content -LiteralPath $root -Raw | ConvertFrom-Json
-        $doc.model | Should -Be 'alibaba-token-plan/qwen3.8-max'
+        $doc.model | Should -Be 'alibaba-token-plan/qwen4-max'
         # small_model and everything else ride the template untouched.
         $doc.small_model | Should -Be 'zai-coding-plan/glm-4.5-air'
         $doc.default_agent | Should -Be 'swarm-orchestrator'
@@ -67,7 +67,7 @@ Describe 'strip-model-settings.ps1' {
         & $script:ScriptPath -RepoRoot $script:FixtureRoot | Out-Null
 
         $doc = Get-Content -LiteralPath $root -Raw | ConvertFrom-Json
-        $doc.model | Should -Be 'alibaba-token-plan/qwen3.8-max'
+        $doc.model | Should -Be 'alibaba-token-plan/qwen4-max'
         $doc.default_agent | Should -Be 'swarm-orchestrator'
     }
 
@@ -76,7 +76,7 @@ Describe 'strip-model-settings.ps1' {
         $content = @'
 {
   "default_agent": "swarm-orchestrator",
-  "model": "alibaba-token-plan/qwen3.8-max"
+  "model": "alibaba-token-plan/qwen4-max"
 }
 '@
         Set-Content -LiteralPath $root -Value $content -NoNewline
@@ -142,7 +142,7 @@ mode: subagent
         $out | Should -Match 'swarm pin preserved'
         # Every other def keeps the old contract: pin gone, stamped root pin prevails.
         (Get-Content -LiteralPath $worker -Raw) | Should -Not -Match '(?m)^model:'
-        (Get-Content -LiteralPath $root -Raw | ConvertFrom-Json).model | Should -Be 'alibaba-token-plan/qwen3.8-max'
+        (Get-Content -LiteralPath $root -Raw | ConvertFrom-Json).model | Should -Be 'alibaba-token-plan/qwen4-max'
     }
 
     It 'strips legacy .opencode/opencode.jsonc pins (pre-v2 clones)' {

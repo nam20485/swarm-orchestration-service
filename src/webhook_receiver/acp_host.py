@@ -458,7 +458,7 @@ class HostClient:
         """D4 canary: warn once when usage matches the free-tier fallback.
 
         The stamped root ``opencode.json`` model pin (docs/plans/qwen-min-model-swap.md
-        D4, ``alibaba-token-plan/qwen3.8-max``) is the intended resolution; this
+        D4, ``alibaba-token-plan/qwen4-max``) is the intended resolution; this
         signature means the session fell back to the authless default
         instead — loud now, not three dead runs later (2026-10-23). Warn-only
         by design: the free endpoint serves intermittently so the run may
