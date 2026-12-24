@@ -47,6 +47,14 @@ Two states, two places:
     — NEEDS PLANS; a harvested shortlist of Qwen Code features to evaluate
     for the swarm (e.g. the evidence-based verification policy), each item
     awaiting its own plan.
+  - [`model-attribution-in-run-trace.md`](model-attribution-in-run-trace.md) —
+    PROPOSED, captured for follow-up (2026-12-24, not started); a dispatch run
+    never records which model served it, so a run's model is only inferable from
+    pins. Records the predecessor's banner-derived `Model:` line, the evidence
+    that the current stream is unfiltered but `model.updated` arrives with
+    `event.data={}`, and that raising the log level was probed and does not help.
+    Two options: read the client's HTTP API (observed) or record the resolved pin
+    (labelled inference).
   - [`qwen-migration-strategy.md`](qwen-migration-strategy.md) — DECIDED
     (2026-12-24); the z.ai → Qwen option catalogue now that the z.ai coding
     plan is gone: min (1a literal / 1b corrected), two intermediates
