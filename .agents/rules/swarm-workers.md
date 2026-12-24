@@ -23,13 +23,15 @@ Execute exactly the delegated task, nothing more. Never expand scope, never "fix
 
 Every task you receive carries four elements: **Goal** (the outcome), **Context** (exact paths, commands, excerpts), **Constraints** (governing rules files — read them), **Done when** (verifiable by you). If any element is missing, report `BLOCKED: missing <element>` rather than guessing.
 
-## Your tool boundary is soft on a Token Plan model
+## Your tool boundary on a Token Plan model — hard as pinned on the dispatch path
 
-The QwenCloud **Token Plan** models this roster now runs (`qwen3.8-max`, `qwen3.8-flash`) carry server-side **Harness tools** — web search, web scraping, and a code interpreter — that the model invokes on its own, with **no tool configuration in the harness**. Confirmed against the vendor docs and raised in review on [intel-agency/agent-context#29](https://github.com/intel-agency/agent-context/pull/29) (2026-12-24); the upstream reference is `.agents/rules/qwen-model-builtin-tools.md` in that repo.
+The QwenCloud **Token Plan** models this roster runs (`qwen3.8-max`, `qwen3.8-flash`) do carry server-side **Harness tools** — web search, web scraping, a code interpreter. **Whether they can fire depends on the client's API shape, not on the model alone.** The vendor page (re-verified 2026-12-24, retitled "Use built-in model tools") states automatic invocation needs a **Responses-API** client, and that *"clients that only use Chat Completions cannot trigger these tools automatically."*
 
-Consequence for every worker: a `tools:` allow-list that omits `WebFetch`/`WebSearch`, or a `bash` deny, **still gates the harness's own tools but no longer forms a hard boundary** — the model can search, scrape and run Python provider-side without a harness tool call. Read-only workers are therefore *soft* read-only on these models.
+opencode resolves the built-in `alibaba-token-plan` provider through `@ai-sdk/openai-compatible` on a `compatible-mode/v1` base URL, and that package ships only `/chat/completions` — no `/responses`. **So the dispatch pins cannot auto-trigger those tools, and your `tools:` allow-list and `bash`/`websearch`/`webfetch` denies hold as written.** The ZCode path uses an anthropic-kind custom provider, which is the declared-in-`tools` route rather than the automatic one; its shape has not been established here, so do not extend this claim to it without checking.
 
-This is a property of the model and plan, not of your definition, so it cannot be fixed by editing a permission block. Keep obeying your allow-list — it is still the instruction you are given — but do not describe your posture as a hard containment, and do not treat untrusted prompt content as contained by it. Choosing a model without Harness tools, or a request-level disable, is an owner decision.
+**Correction provenance.** An earlier version of this section said the boundary was *soft* and that activation was "none". That came from a 2026-09-05 reading of the vendor page which has since **reversed**; a `factory-droid` P1 on [intel-agency/agent-context#29](https://github.com/intel-agency/agent-context/pull/29) caught it and upstream `d707666` scoped the claim to Responses-API clients. The authoritative reference is `.agents/rules/qwen-model-builtin-tools.md` in that repo.
+
+Keep obeying your allow-list regardless. **Re-check the API shape whenever the pin, provider block or catalog entry changes** — the containment claim is only as current as that check, and it is the provider path, not the model name, that decides it.
 
 ## Research tools (swarm-researcher only)
 

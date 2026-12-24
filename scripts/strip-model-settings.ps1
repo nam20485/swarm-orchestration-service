@@ -16,7 +16,7 @@
     seeds repos that are NOT driven by the dispatch pipeline and would otherwise
     be left with no model settings at all. But on headless dispatches the
     receiver owns model selection: the stamped root `opencode.json` `model` pin
-    (D4, `alibaba-token-plan/qwen3.8-max` — docs/plans/qwen-min-model-swap.md)
+    (D4, `alibaba-token-plan/qwen4-max` — docs/plans/qwen-min-model-swap.md)
     is the dispatch default, and any agent frontmatter pin would override it.
 
     The swarm roster is the deliberate exception (D2a): `swarm-orchestrator`
@@ -56,7 +56,7 @@
 
 .PARAMETER PinModel
     The dispatch model pin stamped into the root opencode.json `model` key.
-    Default `alibaba-token-plan/qwen3.8-max` (docs/plans/qwen-min-model-swap.md
+    Default `alibaba-token-plan/qwen4-max` (docs/plans/qwen-min-model-swap.md
     D2/D4, 2026-12-24).
 
 .PARAMETER DryRun
@@ -85,7 +85,7 @@ param(
 
     [Parameter(HelpMessage = 'Dispatch model pin stamped into the root opencode.json (D4 default).')]
     [ValidateNotNullOrEmpty()]
-    [string]$PinModel = 'alibaba-token-plan/qwen3.8-max',
+    [string]$PinModel = 'alibaba-token-plan/qwen4-max',
 
     [Parameter(HelpMessage = 'Log planned operations without touching the filesystem.')]
     [switch]$DryRun
