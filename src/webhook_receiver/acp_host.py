@@ -113,6 +113,13 @@ _KILL_GRACE_SECONDS = 5.0
 # pin reports a 1M window and nonzero cost). The first usage update carrying
 # the signature warns loudly and surfaces as an ``agent_update`` event so the
 # run detail shows it.
+#
+# INERT under the Qwen pins (owner decision D5, docs/plans/qwen-min-model-swap.md,
+# 2026-12-24): this signature is specific to opencode's authless GLM free-tier
+# fallback. Qwen reports a 983616-token window, so ``size == 262144`` matches
+# nothing a Qwen session returns and the canary stays silent whether or not the
+# pin resolved. Retained unchanged pending a re-base on a measured Qwen fallback
+# signature — do not read its silence as fallback coverage.
 _FALLBACK_MODEL_SIZE = 262144
 
 
@@ -448,8 +455,8 @@ class HostClient:
     def _warn_on_fallback_signature(self, update: Any) -> None:
         """D4 canary: warn once when usage matches the free-tier fallback.
 
-        The stamped root ``opencode.json`` model pin (O1,
-        ``zai-coding-plan/glm-5.3``) is the intended resolution; this
+        The stamped root ``opencode.json`` model pin (docs/plans/qwen-min-model-swap.md
+        D4, ``alibaba-token-plan/qwen3.8-max``) is the intended resolution; this
         signature means the session fell back to the authless default
         instead — loud now, not three dead runs later (2026-10-23). Warn-only
         by design: the free endpoint serves intermittently so the run may
