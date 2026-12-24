@@ -94,13 +94,33 @@ Un-filtering the harness stream. Nothing is filtered; the data was never emitted
 
 ## Verification
 
-1. A cold `acp_smoke` against the frozen bundle records a model, and the value
-   matches an independently observed one (`run --standalone` in default format
-   prints `> build · <model>`).
-2. A real dispatch on a re-stamped clone records the same model the clone's pins
-   resolve to — and a deliberately mis-pinned clone records the *different* model,
-   proving the field tracks reality rather than echoing config.
-3. `validation.ps1` all steps; coverage floor held.
+The criterion must **distinguish observing the session from copying its config**.
+A test that only varies the pins cannot do that: an implementation that merely
+reads `opencode.json` and writes it into the manifest would pass every
+pin-varying check while labelling config as observation. (Raised in review on
+PR #74 — the original criterion 2 here had exactly that hole.)
+
+1. **Agreement with an independent observation.** A cold `acp_smoke` against the
+   frozen bundle records a model, and that value equals one observed by a
+   *different* mechanism — `run --standalone` in default format prints
+   `> build · <model>`, or the client's HTTP session endpoint. Two independent
+   paths agreeing is the positive control.
+2. **Divergence test — the one that actually discriminates.** Force the session
+   onto a model that **differs from every configured pin** (a session-level
+   override, e.g. the `--model` flag or an ACP session model selection), leaving
+   the clone's `opencode.json` and the frozen config untouched. The recorded
+   value must follow the **override**, not the pin.
+   - An observer passes: it reports the overridden model.
+   - A config-copier fails: it reports the pin.
+   This is the acceptance criterion. Without it the feature is not proven.
+3. **Negative control on the probe itself.** Show the check can fail: run it
+   against a deliberately wrong expected value and confirm it reports a
+   mismatch. A green that cannot go red is not evidence.
+4. **Source labelling.** With Option 2 (resolved pin) the manifest must say
+   `model_source: "resolved-pin"`, and the divergence test in step 2 is then
+   *expected to fail* — that failure is the honest signal that the fallback does
+   not observe, and it must be reported as such rather than hidden.
+5. `validation.ps1` all steps; coverage floor held.
 
 ## Out of scope
 
