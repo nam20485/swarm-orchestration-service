@@ -1,14 +1,19 @@
 # Plan: min Qwen model swap (option 1b)
 
-Status: IMPLEMENTED — in review on
-[swarm-orchestration-service#70](https://github.com/nam20485/swarm-orchestration-service/pull/70).
-Stages A and B are committed; Stage C is the template counterpart
-[swarm-context#16](https://github.com/nam20485/swarm-context/pull/16). All three
+Status: LANDED — merged 2026-12-24 as
+[swarm-orchestration-service#70](https://github.com/nam20485/swarm-orchestration-service/pull/70)
+(`1eb82e5`), with the template counterpart
+[swarm-context#16](https://github.com/nam20485/swarm-context/pull/16) (`4b97d39`)
+and the upstream base
+[agent-context#29](https://github.com/intel-agency/agent-context/pull/29)
+(`be9ce6b`). Post-merge CI green on both bases; branches deleted. All three
 probes ran (P1, P2b, P3), the bundle was re-frozen, the receiver restarted, and a
 cold ACP smoke passed. Owner confirmed 2026-12-24: **keep BOTH harnesses — ZCode
 is not retired**; D2a, D3 yes, D5 comment; D4 resolved to D4-iv.
+**Still owner-gated:** the Harness-tool soft-boundary decision in the risk table
+below — documented, not mitigated.
 Date: 2026-12-24
-Branch: `dev/convert-qwen`
+Branch: `dev/convert-qwen` (merged and deleted)
 
 ## Decision log
 
@@ -21,7 +26,7 @@ Branch: `dev/convert-qwen`
 | D5 | inert fallback canary | **comment** — keep the logic, document that it is inert for the Qwen pins |
 | — | harness retirement (option A) | **rejected** — "not opencode, I want to keep using ZCode"; both harnesses stay |
 | — | re-stamp the existing clone fleet | **declined** 2026-12-24 ("no restamp"). Existing clones keep their minted pins; only newly minted clones get the Qwen pins via the template. Do not re-propose |
-Strategy context: [`qwen-migration-strategy.md`](qwen-migration-strategy.md)
+Strategy context: [`qwen-migration-strategy.md`](../qwen-migration-strategy.md)
 (options 1a/A/B/2, the cross-cutting items, and the probe register P1–P5).
 Evidence base: read first-hand on 2026-12-24 at `cd45af6`; line references are
 to that tree.
@@ -120,7 +125,7 @@ block and not the anthropic proxy.** Owner direction: no anthropic "proxy"; the
 QwenCloud token plan is affordable and the owner can authenticate it.
 
 The question "can't it use an apiKey in the provider def?" is answered by
-[`opencode-v2-config-migration.md`](opencode-v2-config-migration.md) finding 4
+[`opencode-v2-config-migration.md`](../opencode-v2-config-migration.md) finding 4
 (proven live on v2.0.31): a **custom** provider's config `apiKey` is not a v2
 credential source — it fails `provider authentication required`. v2 reads
 auth.json or a **built-in** facade's env chain. Live confirmation on the frozen
