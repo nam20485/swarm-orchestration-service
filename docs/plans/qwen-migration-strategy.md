@@ -24,7 +24,7 @@ of that date. Nothing here was inferred from a provider registry's naming.
 The z.ai coding plan is gone. Every model selection that resolves to
 `zai-coding-plan/*` or `account:zai-individual-coding-plan/*` now fails at the
 provider. The QwenCloud token plan is already credentialed on this host and is
-already the king's model on both harnesses — the workers and the dispatch
+already the queen's model on both harnesses — the workers and the dispatch
 default are what still point at z.ai.
 
 ## 2. What depends on z.ai today
@@ -56,7 +56,7 @@ pin `opencode-go/qwen3.7-max`, and the template carries `opencode-go` and
 `cline-pass` provider blocks. Whether those plans survive is a separate
 question; they are not the z.ai coding plan.
 
-## 3. The two-harness split, and why the king's Qwen pin never reaches dispatch
+## 3. The two-harness split, and why the queen's Qwen pin never reaches dispatch
 
 `.agents/rules/lifecycle.md` is explicit: **"The ACP dispatch path drives
 opencode."** ZCode is the harness for interactive `$swarm` runs and is the
@@ -73,7 +73,7 @@ The mint pipeline then does three things to a clone:
 
 1. **Deletes every agent-frontmatter `model:` line** (step 1,
    `strip-model-settings.ps1:138-140`, regex `^model:\s*\S` inside the
-   frontmatter fence, over `.opencode/agents/*.md`) — so the king's
+   frontmatter fence, over `.opencode/agents/*.md`) — so the queen's
    `qwencloud/qwen3.8-max` and the workers' pins are all removed.
 2. **Deletes top-level `model` / `small_model`** from the legacy
    `.opencode/opencode.jsonc|.json` (step 2, the pre-v2 config location).
@@ -84,7 +84,7 @@ Step 2 does not touch agent frontmatter, so a preserved `swarm-*.md` pin (D2a)
 is unaffected by it — but all three steps are what "what survives minting"
 actually means.
 
-Net effect: a dispatched clone has one model selection, GLM-5.3, for the king
+Net effect: a dispatched clone has one model selection, GLM-5.3, for the queen
 and every worker alike. The per-tier design in the agent definitions does not
 survive minting. This is the single most consequential fact for scoping the
 migration, and it is why option 1a below does not achieve the goal.
@@ -171,7 +171,7 @@ are intermediates.
 ### Option 1a — min, literal: ZCode worker pins only
 
 Change the six `.zcode/agents/swarm-*.md` worker pins to
-`91b0a8e2-…/qwen3.8-flash`. King untouched.
+`91b0a8e2-…/qwen3.8-flash`. Queen untouched.
 
 - **Cost:** six one-line edits plus rules wording.
 - **Fixes:** interactive `$swarm` runs.
@@ -182,7 +182,7 @@ Change the six `.zcode/agents/swarm-*.md` worker pins to
 
 ### Option 1b — min, corrected: both harnesses + the dispatch pin chain
 
-Option 1a plus the opencode side: the king and six `.opencode` worker pins moved
+Option 1a plus the opencode side: the queen and six `.opencode` worker pins moved
 to the **built-in catalog** provider `alibaba-token-plan` (§7.6), the frozen
 `acp-client/config/opencode.json` pin, the strip script's `-PinModel` default,
 `ALIBABA_TOKEN_PLAN_API_KEY` added to `SESSION_CREDENTIAL_VARS`, and the parent
@@ -286,7 +286,7 @@ opencode-shaped in load-bearing ways:
 
 So `thoughtLevel: low` on `91b0a8e2-…/qwen3.8-flash` may block all six workers.
 The same rules file also records the `<uuid>/<modelId>` def form as
-**unverified as a def string**: the king uses it and 2026-09-14 telemetry
+**unverified as a def string**: the queen uses it and 2026-09-14 telemetry
 resolves `providerId` to that UUID with `modelId qwen3.8-max`, but those requests
 predate the def's `thoughtLevel` field, so the provider's own default equally
 explains them.
@@ -429,7 +429,7 @@ Live checks on the frozen 2.4.3 binary then showed the way out:
 So the opencode pins become `alibaba-token-plan/<model>`; the anthropic-proxy
 option is **rejected**, and the custom `qwencloud` block becomes dead config.
 ZCode is unaffected — it has no opencode catalog and keeps its own custom
-provider `91b0a8e2-…`, whose literal stored apiKey already works for the king.
+provider `91b0a8e2-…`, whose literal stored apiKey already works for the queen.
 Two consequences for the min plan: `ALIBABA_TOKEN_PLAN_API_KEY` must be added to
 `SESSION_CREDENTIAL_VARS` (it is not there today, so frozen dispatch would not
 receive it), and P2b must still prove the catalog endpoint serves the owner's

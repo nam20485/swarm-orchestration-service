@@ -29,7 +29,7 @@
        3.5. strip-model-settings.ps1 -RepoRoot <clonePath>
           (strip the non-swarm agent `model:` pins + legacy project-config
             `model` / `small_model` keys — the .opencode/agents/swarm-*.md
-            roster keeps its pins (D2a), so the king/workers tiering survives
+            roster keeps its pins (D2a), so the queen/workers tiering survives
             minting — then stamp the root opencode.json `model` pin to the
             dispatch default alibaba-token-plan/qwen4-max (D4) — the
             stamped pin is the dispatch-owned model selection under opencode
@@ -278,7 +278,7 @@ foreach ($clonePath in $clonePaths) {
     # agent frontmatter `model:` + legacy project config `model`/`small_model`),
     # then stamp the root opencode.json `model` pin to the dispatch default
     # (D4, alibaba-token-plan/qwen4-max). The .opencode/agents/swarm-*.md
-    # roster keeps its pins (D2a), so the king-max / workers-flash tiering
+    # roster keeps its pins (D2a), so the queen-max / workers-flash tiering
     # survives minting. MUST run before the seed-commit amend so the normalized
     # config ships in the pushed commit. With the other frontmatter pins gone
     # the stamped root pin is the effective model (opencode v2

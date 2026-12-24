@@ -20,7 +20,7 @@
     is the dispatch default, and any agent frontmatter pin would override it.
 
     The swarm roster is the deliberate exception (D2a): `swarm-orchestrator`
-    pins the king model and the six `swarm-*` workers pin the cheap tier, so
+    pins the queen model and the six `swarm-*` workers pin the cheap tier, so
     that per-tier mix IS the dispatch policy. Stripping it would put every
     worker on the stamped root pin, so those files are left untouched.
 
@@ -121,7 +121,7 @@ $agentsTouched = 0
 if (Test-Path -LiteralPath $agentsDir) {
     $agentFiles = @(Get-ChildItem -LiteralPath $agentsDir -File -Filter '*.md' -Force)
     foreach ($file in $agentFiles) {
-        # D2a: the swarm roster's king/workers pins are the intended dispatch
+        # D2a: the swarm roster's queen/workers pins are the intended dispatch
         # policy, not an override to defeat, so those files are never touched.
         if ($file.BaseName -like 'swarm-*') {
             Write-Host " $($file.Name): swarm pin preserved (D2a)" -ForegroundColor DarkGray
