@@ -112,7 +112,7 @@ the work earns it. The ZCode defs stay canonical for ZCode-harness runs
 each harness's native frontmatter. Model pins in the ports
 (`alibaba-token-plan/qwen3.8-flash` workers, `alibaba-token-plan/qwen3.8-max`
 king — migrated off z.ai 2026-12-24, see
-[docs/plans/qwen-min-model-swap.md](../../docs/plans/qwen-min-model-swap.md))
+[docs/plans/completed/qwen-min-model-swap.md](../../docs/plans/completed/qwen-min-model-swap.md))
 **survive clone minting**: `strip-model-settings.ps1` preserves the frontmatter
 pin of every `swarm-*.md` def (decision D2a) because that per-tier mix IS the
 dispatch policy, and strips pins from all other agent defs. It still stamps the

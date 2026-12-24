@@ -1,14 +1,19 @@
 # Plan: min Qwen model swap (option 1b)
 
-Status: IMPLEMENTED — in review on
-[swarm-orchestration-service#70](https://github.com/nam20485/swarm-orchestration-service/pull/70).
-Stages A and B are committed; Stage C is the template counterpart
-[swarm-context#16](https://github.com/nam20485/swarm-context/pull/16). All three
+Status: LANDED — merged 2026-12-24 as
+[swarm-orchestration-service#70](https://github.com/nam20485/swarm-orchestration-service/pull/70)
+(`1eb82e5`), with the template counterpart
+[swarm-context#16](https://github.com/nam20485/swarm-context/pull/16) (`4b97d39`)
+and the upstream base
+[agent-context#29](https://github.com/intel-agency/agent-context/pull/29)
+(`be9ce6b`). Post-merge CI green on both bases; branches deleted. All three
 probes ran (P1, P2b, P3), the bundle was re-frozen, the receiver restarted, and a
 cold ACP smoke passed. Owner confirmed 2026-12-24: **keep BOTH harnesses — ZCode
 is not retired**; D2a, D3 yes, D5 comment; D4 resolved to D4-iv.
+**Still owner-gated:** the Harness-tool soft-boundary decision in the risk table
+below — documented, not mitigated.
 Date: 2026-12-24
-Branch: `dev/convert-qwen`
+Branch: `dev/convert-qwen` (merged and deleted)
 
 ## Decision log
 

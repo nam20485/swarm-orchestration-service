@@ -1,12 +1,18 @@
 # Qwen migration — strategy options
 
-Status: DECIDED — the owner selected the **min** scope (option 1b) on 2026-12-24
-and rejected option A ("not opencode, I want to keep using ZCode") and the
-anthropic-proxy credential workaround. 1b is implemented and in review; its dev
-plan is [`qwen-min-model-swap.md`](qwen-min-model-swap.md). Options B and 2 remain
-recorded as sequels, not work in flight.
+Status: DECIDED and LANDED — the owner selected the **min** scope (option 1b) on
+2026-12-24 and rejected option A ("not opencode, I want to keep using ZCode") and
+the anthropic-proxy credential workaround. 1b merged as
+[swarm-orchestration-service#70](https://github.com/nam20485/swarm-orchestration-service/pull/70)
+(`1eb82e5`), with the template counterpart
+[swarm-context#16](https://github.com/nam20485/swarm-context/pull/16) (`4b97d39`)
+and the upstream base
+[agent-context#29](https://github.com/intel-agency/agent-context/pull/29)
+(`be9ce6b`). Its dev plan is now
+[`completed/qwen-min-model-swap.md`](completed/qwen-min-model-swap.md). Options B
+and 2 remain recorded as sequels, not work in flight.
 Date: 2026-12-24
-Branch: `dev/convert-qwen`
+Branch: `dev/convert-qwen` (merged and deleted)
 Evidence base: every claim below was read first-hand on 2026-12-24 from this
 checkout at `cd45af6`, the sibling `swarm-context` checkout, the installed
 ZCode/opencode/Qwen Code configuration on this host, and the shipped Qwen Code
@@ -191,8 +197,8 @@ template's root `opencode.json`. Both harnesses kept, no structural change.
   leaving one unknown with a catastrophic failure mode — ZCode `thoughtLevel`
   support on a custom Qwen model (§6, probe P1). P2b still has to prove the
   catalog endpoint serves the owner's Global/Intl plan.
-- **Verdict:** owner-selected. Dev plan:
-  [`qwen-min-model-swap.md`](qwen-min-model-swap.md).
+- **Verdict:** owner-selected and landed. Dev plan:
+  [`completed/qwen-min-model-swap.md`](completed/qwen-min-model-swap.md).
 
 ### Option A — intermediate: opencode-only consolidation
 
