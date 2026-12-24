@@ -20,6 +20,7 @@ Branch: `dev/convert-qwen`
 | D4 | provider + credential route | **D4-iv** — built-in catalog `alibaba-token-plan`; no custom block, no anthropic proxy (owner rejected the proxy). Proven by P2b |
 | D5 | inert fallback canary | **comment** — keep the logic, document that it is inert for the Qwen pins |
 | — | harness retirement (option A) | **rejected** — "not opencode, I want to keep using ZCode"; both harnesses stay |
+| — | re-stamp the existing clone fleet | **declined** 2026-12-24 ("no restamp"). Existing clones keep their minted pins; only newly minted clones get the Qwen pins via the template. Do not re-propose |
 Strategy context: [`qwen-migration-strategy.md`](qwen-migration-strategy.md)
 (options 1a/A/B/2, the cross-cutting items, and the probe register P1–P5).
 Evidence base: read first-hand on 2026-12-24 at `cd45af6`; line references are
@@ -438,6 +439,7 @@ in-flight dispatches on old clones.
 
 | Risk | Mitigation |
 | --- | --- |
+| **Token Plan Harness tools bypass the roster's least-privilege boundaries.** `qwen3.8-max`/`qwen3.8-flash` invoke server-side web search, web scraping and a code interpreter with "activation: none", so `tools:` allow-lists and `bash`/`websearch`/`webfetch` denies no longer contain a worker. Confirmed by the upstream repo's own `qwen-model-builtin-tools.md` and raised in review on intel-agency/agent-context#29 | **Documented, not mitigated.** `.agents/rules/swarm-workers.md` now tells every worker its boundary is soft; the upstream rule file maps each deny to what it no longer gates and lists the options in strength order. Choosing a model without Harness tools (Coding Plan rather than Token Plan) or a request-level disable is an **owner decision**, deliberately not settled inside this pin migration |
 | A pin resolves but does not authenticate, killing every dispatch at the first model call | D4-iv uses a **built-in** catalog provider — finding 4 applies only to custom blocks; P2b proves a real completion before Stage B/C |
 | Frozen dispatch never receives `ALIBABA_TOKEN_PLAN_API_KEY` (not in the allowlist today) | Stage B adds it to `SESSION_CREDENTIAL_VARS` plus a passthrough test |
 | The catalog endpoint is the wrong region/plan for the owner's subscription | P2b's real completion; `alibaba-token-plan-cn` is a distinct provider, not a fallback |
