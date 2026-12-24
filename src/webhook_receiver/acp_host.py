@@ -116,10 +116,12 @@ _KILL_GRACE_SECONDS = 5.0
 #
 # INERT under the Qwen pins (owner decision D5, docs/plans/qwen-min-model-swap.md,
 # 2026-12-24): this signature is specific to opencode's authless GLM free-tier
-# fallback. Qwen reports a 983616-token window, so ``size == 262144`` matches
-# nothing a Qwen session returns and the canary stays silent whether or not the
-# pin resolved. Retained unchanged pending a re-base on a measured Qwen fallback
-# signature — do not read its silence as fallback coverage.
+# fallback. A cold smoke on the alibaba-token-plan pin measured ``size=1000000``
+# with ``cost=0.0``, so ``size == 262144`` matches nothing a Qwen session returns
+# and the canary stays silent whether or not the pin resolved. Note cost 0.0 is
+# NORMAL on this token plan, so a re-base must not use cost as the signal either.
+# Retained unchanged pending a re-base on a measured Qwen fallback signature —
+# do not read its silence as fallback coverage.
 _FALLBACK_MODEL_SIZE = 262144
 
 

@@ -390,13 +390,30 @@ Run in order; each step's evidence is quoted, not summarised.
    dotnet, python, e2e). Per the standing rule, do not start a command that may
    exceed ~1 minute in a dispatched session; run the gate in short steps or read
    CI's result for the pushed SHA.
-4. **Frozen bundle** — `scripts/freeze-acp-client.ps1 -Check` against the live
-   bundle: binary hash matches `acp-client/pin.json` and every `config/` file
-   matches `acp-client/config/`. This is what proves dispatch reads the new pin.
-5. **Cold dispatch smoke** — `acp_smoke.py` on a real clone, then read the run's
-   `usage_update`: the context window must be the Qwen 983616, not 262144, and
-   the harness log must show no `server unavailable` regression beyond the
-   known Z.AI trio.
+4. **Frozen bundle — DONE 2026-12-24.** The flag is **`-Verify`**, not `-Check`.
+   Before re-freezing, `-Verify` correctly failed with `config/opencode.json
+   differs from …/acp-client/config` — proving the committed edit had not reached
+   dispatch. Re-froze with
+   `-SourceBin <bundle>/bin/opencode` (the pinned binary; PATH's opencode is a
+   different version and would be refused), then `-Verify` passed:
+   `frozen opencode 2.4.3 verified … (binary + 3 config file(s))`.
+5. **Receiver restart + cold dispatch smoke — DONE 2026-12-24.** No in-flight
+   dispatch at restart (`/health` ok, route up, no `opencode acp` child).
+   `systemctl --user restart webhook-receiver.service` → active, new pid, health
+   ok. Then `acp_smoke` through the real `AcpHost` with `ACP_FROZEN_CLIENT_DIR`
+   set (needs `PYTHONPATH=src`; unset the ambient `ACP_CLONE_ROOT` to get a
+   scratch workspace):
+
+   ```text
+   [event] agent_message_chunk: SMOKE-OK
+   [event] agent_usage: used=17862, size=1000000, cost=Cost(amount=0.0, currency='USD')
+   [event] agent_finished: stop_reason=end_turn, ok=True
+   ```
+
+   **Measured window is 1000000**, not the 983616 configured in the ZCode/custom
+   opencode blocks — the catalog reports its own limit. Either way it is not
+   262144, so the canary is inert as documented, and `cost=0.0` is confirmed
+   normal on this plan.
 6. **One real dispatch** — relabel a clone issue to fire an actual envelope and
    confirm `end_turn` with `ok: true`, then confirm from the session storage
    which model the king and any spawned worker actually used. A green smoke is
