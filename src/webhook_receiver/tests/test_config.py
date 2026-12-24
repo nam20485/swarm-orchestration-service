@@ -118,6 +118,9 @@ class TestFromEnv:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("OS_WEBHOOK_SECRET", "FAKE-WEBHOOK-SECRET-FOR-TESTING")
+        # The default-empty assertion below must not read an ambient probe URL
+        # from a host that has the public route probe deployed.
+        monkeypatch.delenv("WEBHOOK_ROUTE_PROBE_URL", raising=False)
         monkeypatch.setenv("WEBHOOK_ROUTE_PROBE_INTERVAL", "60")
         cfg = Settings.from_env()
         assert cfg.route_probe_url == ""
@@ -159,6 +162,10 @@ class TestAcpFromEnv:
         # this test for reasons it doesn't assert.
         monkeypatch.delenv("SANDBOX_ENABLED", raising=False)
         monkeypatch.delenv("SANDBOX_API_URL", raising=False)
+        # Same reason: an ambient ACP_FROZEN_CLIENT_DIR from a host running
+        # frozen dispatch is mutually exclusive with the ACP_OPENCODE_BIN set
+        # below and would fail the boot check this test does not assert.
+        monkeypatch.delenv("ACP_FROZEN_CLIENT_DIR", raising=False)
         monkeypatch.setenv("ACP_OPENCODE_BIN", "/usr/local/bin/opencode")
         monkeypatch.setenv("ACP_WORKSPACE_ROOT", "/tmp/ws")
         monkeypatch.setenv("ACP_CLONE_ROOT", "~/src/github/nam20485/dynamic_workflows")
