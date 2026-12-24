@@ -25,7 +25,7 @@ Every task you receive carries four elements: **Goal** (the outcome), **Context*
 
 ## Your tool boundary on a Token Plan model — hard as pinned on the dispatch path
 
-The QwenCloud **Token Plan** models this roster runs (`qwen3.8-max`, `qwen3.8-flash`) do carry server-side **Harness tools** — web search, web scraping, a code interpreter. **Whether they can fire depends on the client's API shape, not on the model alone.** The vendor page (re-verified 2026-12-24, retitled "Use built-in model tools") states automatic invocation needs a **Responses-API** client, and that *"clients that only use Chat Completions cannot trigger these tools automatically."*
+The QwenCloud **Token Plan** models this roster runs (`qwen4-max`, `qwen3.8-flash`) do carry server-side **Harness tools** — web search, web scraping, a code interpreter. **Whether they can fire depends on the client's API shape, not on the model alone.** The vendor page (re-verified 2026-12-24, retitled "Use built-in model tools") states automatic invocation needs a **Responses-API** client, and that *"clients that only use Chat Completions cannot trigger these tools automatically."*
 
 opencode resolves the built-in `alibaba-token-plan` provider through `@ai-sdk/openai-compatible` on a `compatible-mode/v1` base URL, and that package ships only `/chat/completions` — no `/responses`. **So the dispatch pins cannot auto-trigger those tools, and your `tools:` allow-list and `bash`/`websearch`/`webfetch` denies hold as written.** The ZCode path uses an anthropic-kind custom provider, which is the declared-in-`tools` route rather than the automatic one; its shape has not been established here, so do not extend this claim to it without checking.
 
