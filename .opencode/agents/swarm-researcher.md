@@ -15,9 +15,9 @@ permission:
   todowrite: deny
   webfetch: allow
   websearch: allow
-  zread: allow
-  web-reader: allow
-  web-search-prime: allow
+  zread: deny              # z.ai DevPack balance exhausted 2026-12-24 (probe P3):
+  web-reader: deny         # all three answer 1113 "Insufficient balance or no
+  web-search-prime: deny   # resource package". Mirrors the ZCode def's Exa-only grant.
   exa: allow
   skill: deny
   question: deny           # workers cannot converse — blockers go in the report

@@ -19,7 +19,7 @@ The primary session acts as the orchestrator and spawns worker subagents through
 |---|---|---|
 | `swarm-agent` | Read, Grep, Glob | default / read-only analysis (template to extend) |
 | `swarm-implementer` | Read, Grep, Glob, Edit, Write, Bash | any file edit or build |
-| `swarm-researcher` | Read, Grep, Glob, WebFetch, WebSearch, Z.AI MCP (`web-reader`, `web-search-prime`, `zread`) | web / docs research |
+| `swarm-researcher` | Read, Grep, Glob, WebFetch, WebSearch, Exa MCP (`web_search_exa`, `web_fetch_exa`, `get_code_context_exa`, `crawling_exa`) | web / docs research |
 | `swarm-verifier` | Read, Grep, Glob, Bash | run verification commands for evidence |
 | `swarm-reviewer` | Read, Grep, Glob, Bash | diff / quality review |
 | `swarm-analyst` | Read, Grep, Glob, Bash | post-wave telemetry: parses subagent session logs, appends metrics to `docs/swarm-metrics.md`, reports ranked anomalies |
@@ -32,7 +32,9 @@ After each wave's workers report, spawn one `swarm-analyst` for the whole wave (
 
 ## MCP servers
 
-The Z.AI servers (`web-reader`, `web-search-prime`, `zread`) are granted to `swarm-researcher` by full tool name (`mcp__web-reader__webReader`, `mcp__web-search-prime__web_search_prime`, `mcp__zread__get_repo_structure`, `mcp__zread__read_file`, `mcp__zread__search_doc` — ZCode silently ignores wildcards like `mcp__server__*`) plus a `mcpServers: [web-reader, web-search-prime, zread]` declaration that fails fast if a server is not connected. MCP tools are retained only where granted by full name — every other worker is MCP-free by design. The servers are defined project-locally in `.zcode/config.json` (gitignored: real keys, and ZCode config stores values literally with no env-var interpolation) with the committable template `.zcode/config.example.json`; per-server tool documentation lives in [`.agents/rules/tools.md`](tools.md).
+The **Exa** server is granted to `swarm-researcher` by full tool name (`mcp__exa__web_search_exa`, `mcp__exa__web_fetch_exa`, `mcp__exa__get_code_context_exa`, `mcp__exa__crawling_exa` — ZCode silently ignores wildcards like `mcp__server__*`) plus a `mcpServers: [exa]` declaration that fails fast if the server is not connected. MCP tools are retained only where granted by full name — every other worker is MCP-free by design. The server is defined project-locally in `.zcode/config.json` (gitignored: real keys, and ZCode config stores values literally with no env-var interpolation) with the committable template `.zcode/config.example.json`; per-server tool documentation lives in [`.agents/rules/tools.md`](tools.md).
+
+**The three Z.AI servers (`web-reader`, `web-search-prime`, `zread`) are no longer granted to any worker.** Probe P3 (2026-12-24) found the DevPack entitlement exhausted: every call answers `1113 Insufficient balance or no resource package. Please recharge.` Because a ZCode `mcpServers` declaration fails the invocation outright when a declared server is not connected, leaving them declared made `swarm-researcher` unspawnable. Their server definitions are left in the configs (the balance is a billing state the owner may reverse), but no roster entry grants them. Exa was verified working in the same probe.
 
 ## Budget
 

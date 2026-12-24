@@ -25,7 +25,7 @@ Every task you receive carries four elements: **Goal** (the outcome), **Context*
 
 ## Research tools (swarm-researcher only)
 
-Beyond the built-in WebFetch/WebSearch, you carry the Z.AI MCP tools (`web-reader`, `web-search-prime`, `zread`). Per-server tool documentation lives in [`.agents/rules/tools.md`](tools.md) — consult it when unsure of a tool's parameters. Every other worker type is MCP-free by design; do not treat MCP access as available outside the researcher role.
+Beyond the built-in WebFetch/WebSearch, you carry the **Exa** MCP tools (`web_search_exa`, `web_fetch_exa`, `get_code_context_exa`, `crawling_exa`). Per-server tool documentation lives in [`.agents/rules/tools.md`](tools.md) — consult it when unsure of a tool's parameters. The former Z.AI tools (`web-reader`, `web-search-prime`, `zread`) are **not** available: their entitlement is exhausted (probe P3, 2026-12-24). Every other worker type is MCP-free by design; do not treat MCP access as available outside the researcher role.
 
 ## Cost discipline
 

@@ -164,10 +164,12 @@ is itself the signal that it failed before any model call.
   `91b0a8e2-…/qwen3.8-flash` plus a one-line spawn, not a `$swarm` run on the king model.
   It spawned clean and wrote subagent telemetry, so the form is known good for workers.
   The probe def was deleted afterwards.
-- **`swarm-researcher.md` declares `mcpServers: [web-reader, web-search-prime, zread]`**, and those
-  three Z.AI servers were observed failing to connect on 2026-09-27 (harness WARN `server unavailable
-  key=web-reader|zread|web-search-prime type=remote status=failed`). Per the docs a disconnected
-  declared server fails the invocation immediately, so the researcher is the worker most likely to
-  die at spawn. Check ZCode's MCP connection state before the next swarm.
+- **`swarm-researcher.md`'s dead MCP declaration — CLOSED 2026-12-24 (probe P3).** The three Z.AI
+  servers were observed failing to connect on 2026-09-27; P3 called two of them directly and both
+  answered `1113 Insufficient balance or no resource package. Please recharge.` — the DevPack
+  entitlement is exhausted, not merely unreachable. Since a declared-but-disconnected server fails
+  the invocation immediately, the researcher was unspawnable. It now declares `mcpServers: [exa]`
+  and grants only the four Exa tools; Exa was verified working in the same probe. The Z.AI server
+  definitions stay in the configs because the balance is a billing state the owner may reverse.
 
 <!-- canary: ebony-wigeon-8 -->

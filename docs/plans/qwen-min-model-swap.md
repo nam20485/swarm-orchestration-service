@@ -346,6 +346,33 @@ resolving `qwencloud`.
 `README.md`, `docs/architecture.md` and `docs/usage.md` name no z.ai pin (verified
 by search), so they need no edit.
 
+## Post-implementation measurements (2026-12-24)
+
+**The catalog cheap tier is already cheap — no reasoning override needed.** The
+earlier concern that `qwen3.8-flash` defaults to `xhigh` came from **Qwen Code's**
+registry and does not transfer to opencode's catalog. Measured on the frozen
+2.4.3 binary with `run --standalone --format json`:
+
+| Prompt | Config | reasoning tokens |
+| --- | --- | --- |
+| "reply OK" | none | 25 |
+| bat-and-ball | none (control) | 17 |
+| bat-and-ball | `provider.alibaba-token-plan.models.qwen3.8-flash.options.thinking = {type: enabled, budgetTokens: 2048, reasoning_effort: "low"}` | 15 |
+
+The override is accepted without error but makes no measurable difference, so
+it was **not** applied — the model choice alone delivers the tiering. The
+authoritative v2 config shape is recorded here for future use:
+`provider.<id>.models.<model>.options` / `.variants` (`@opencode-ai/sdk` v2
+`types.gen.d.ts:1056-1140`, `ProviderConfig`). Note the SDK's key is **`provider`
+(singular)** — `.opencode/opencode.jsonc`'s `providers`/`package`/`settings`
+vocabulary is not the v2 config shape, so that block is dead twice over (wrong
+location under v2 *and* wrong key).
+
+**`cost: 0` is normal on this token plan.** Every measured completion reported
+`cost: 0`. Consequence for D5/P5: a re-based canary must **not** use cost 0 as a
+fallback signal — it is the steady state here, not an anomaly. Only the window
+size distinguished the old GLM free fallback.
+
 ## Verification
 
 Run in order; each step's evidence is quoted, not summarised.
