@@ -37,6 +37,10 @@ Before implementing, apply these checks:
 - Never guess at the cause of an issue.
 - Always investigate the issue using first-hand sources, i.e. logs, code, output.
 - Do not make or report assertions without specific details, i.e. line numbers, files, log messages, etc., to back up your claims.
+- **Label the evidence class at the moment of assertion, not after it is challenged.** Every load-bearing claim carries one of: **measured** (I executed it and saw the result — name the command or run id), **read** (I read it in a source — name `path:line` or the URL *and its date*), or **inferred** (I reasoned from something else — say from what). Owner correction 2026-12-24: five confident claims reversed in one session because a narrow or stale observation was stated as a general fact.
+- **Scope the claim to what the evidence covers.** Name the client, harness, provider, model or version it applies to. "The provider is X" derived from one package's `dist/`, or "the model defaults to Y" taken from a different harness's registry, is an over-claim even when the underlying observation is true.
+- **Check a source's freshness before relying on it.** A config or snapshot file's mtime is part of the evidence; a months-old file cannot establish present state, and the owner's live observation outranks it.
+- **A negative search result is not absence.** Before reporting "no such rule / file / reference exists", read the section directly — a keyword grep that misses the wording yields a confident false negative. (This exact error produced a sixth reversal on 2026-12-24, while answering whether this very rule existed.)
 - Do not determine or start implementing a solution until you have decisively found the root cause.
 
 ### Exploration discipline (act from anchors)
