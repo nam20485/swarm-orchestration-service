@@ -54,7 +54,9 @@ The single source of truth for event names and payload fields is the
 - queue lifecycle: `prompt_queued`, `prompt_consumed` (with `ok`)
 - sandbox bridge: `sandbox_provisioned`, `sandbox_released`
 - ACP session — ALL-traces (webui plan W0): `user_message_chunk`,
-  `agent_session_started`, `agent_message_chunk`, `agent_thought_chunk`,
+  `agent_session_started`, `agent_model` (the served model observed once at
+  session start — `model_provider`, `model_id`, `model_source`),
+  `agent_message_chunk`, `agent_thought_chunk`,
   `agent_tool_call`, `agent_plan`, `agent_plan_update`,
   `agent_plan_removed`, `agent_commands_update`, `agent_mode_update`,
   `agent_session_info`, `agent_config_update`, `agent_update`

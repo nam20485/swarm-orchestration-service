@@ -95,6 +95,29 @@ class TestRunTrace:
         assert manifest["started_at"] and manifest["ended_at"]
         assert manifest["started_at"] <= manifest["ended_at"]
 
+    def test_update_merges_mid_run_without_closing(self, tmp_path: Path) -> None:
+        # update() records an observation (e.g. the served model) mid-run: it
+        # merges into the manifest and sets no ended_at, so a later finish()
+        # still closes the run and the observation survives an abandoned run.
+        directory = tmp_path / ("a" * 32)
+        directory.mkdir(parents=True)
+        trace = RunTrace(directory)
+        trace.open(run_id="a" * 32, repo="owner/repo")
+
+        trace.update(model_provider="prov", model_id="model-x", model_source="observed")
+        manifest = read_manifest(directory / "manifest.json")
+        assert manifest["model_provider"] == "prov"
+        assert manifest["model_id"] == "model-x"
+        assert manifest["model_source"] == "observed"
+        assert manifest["repo"] == "owner/repo"  # identity preserved
+        assert "ended_at" not in manifest  # not closed
+
+        trace.finish(ok=True, stop_reason="end_turn")
+        trace.close()
+        manifest = read_manifest(directory / "manifest.json")
+        assert manifest["model_id"] == "model-x"  # observation survives finish
+        assert manifest["ended_at"]
+
     def test_lines_are_flushed_before_finish(self, tmp_path: Path) -> None:
         """A crashed run must still leave the lines it already wrote."""
         directory = tmp_path / ("b" * 32)
