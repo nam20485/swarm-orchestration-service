@@ -1,8 +1,9 @@
 # Plan: surface the served model in the run trace
 
-Status: PROPOSED — captured for follow-up, **not started**. Owner direction
-2026-12-24: "capture for follow-up, implement later".
-Date: 2026-12-24
+Status: IMPLEMENTED — commit `9ddf152` on `dev/model-attribution-trace`, 2026-12-25.
+Option 1 achieved with `model_source: "observed"`, via the client's ACP protocol API
+rather than its HTTP port; see the implementation note under Option 1.
+Date: 2026-12-24 (proposed), 2026-12-25 (implemented)
 Trigger: the Qwen pin migration trial could not be attributed to a model from its
 own output, three separate times, and the owner recalled the old system printing it.
 
@@ -51,7 +52,7 @@ a different result.
 
 ## Options, in order of directness
 
-### Option 1 — read it from the client's HTTP API (preferred)
+### Option 1 — observe it from the client's own API (preferred)
 
 The frozen client's own `cli starting` line in `harness.log` shows it runs
 `serve --stdio --port <n>`, so an HTTP API is listening. If a session endpoint
@@ -65,6 +66,33 @@ from guesswork), query it once per session after `session/new`, and record
 Risk: the port and route are internal to the driven client and may change between
 pins; the freeze exists precisely because that surface drifts. Guard with a
 graceful absence rather than a hard failure.
+
+**Implementation note (2026-12-25, measured).** Landed as Option 1 with
+`model_source: "observed"`, but the observation comes from the client's **ACP
+protocol** API — the `session/new` response's `configOptions`, the `model`-category
+select's `currentValue` (wire shape `provider/model`) — not from its HTTP API. The
+HTTP lead above does not survive contact: the frozen client runs
+`serve --stdio --port 0`, binding an ephemeral port that is **not discoverable** (a
+`/proc/<pid>/fd` → `/proc/net/tcp` scan returned `[]`). The protocol reports the same
+resolved model directly, so no port discovery is needed.
+
+Evidence, all against the frozen opencode 2.4.3 bundle:
+
+- **Agreement** — cold `acp_smoke` run `6e73735416e54ffebfc26fa6daf1b4f0` recorded
+  `alibaba-token-plan/qwen4-max` with `model_source: observed`, equal to the
+  independent `run --standalone` banner `> build · qwen4-max`.
+- **Divergence (acceptance)** — scratch workspace with **no** `opencode.json`, frozen
+  config pinning `qwen4-max`; a session-level `session/set_config_option` override to
+  `alibaba-token-plan/qwen3.8-flash` moved the reported value to the **override**, and
+  the prompt served on it (`stopReason=end_turn`). A config-copier reports `qwen4-max`
+  and fails. The client pushes **no** `config_option_update`, so the value must be
+  read from the `set_config_option` response.
+- **Negative control** — the agreement comparator returns `False` for a deliberately
+  wrong expectation and for an absent value, `True` only for a match.
+
+Reproduce with `spikes/acp/model_attribution_probe.py`. Scope limit: the record is the
+**session-start** observation, per "one trace event at session start" below; an
+override applied after start does not rewrite it.
 
 ### Option 2 — record the resolved pin at session start (fallback)
 
