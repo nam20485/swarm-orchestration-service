@@ -45,6 +45,29 @@ Rules dictate coding conventions, tools, validation, testing, source control, de
 
 **IMPORTANT:** Check the relevant rules file before working on any file or performing implementation.
 
+### Evidence behind claims (resident — not a link)
+
+These obligations live here rather than behind a TOC link because Qwen Code does
+not load `.agents/rules/` bodies as context, so a linked rule is never encountered
+at the moment of acting. Measured 2026-12-24 on build 0.29.9: a root `QWEN.md`
+carrying an `@import` did **not** load (two probe sessions, both `NOT-IN-CONTEXT`,
+hook log recorded only `AGENTS.md`; zero `include` events in 2,684 records).
+Inlining here **was** proven resident — a marker placed in this file was recited
+by a fresh session run with `--tools ""` (no file read possible) and zero logged
+rule reads. `AGENTS.md` has 332 `session_start` loads in `~/.qwen/metrics/`.
+
+- Label every load-bearing claim **measured** (executed — name the command or run
+  id), **read** (name `path:line` or the URL *and its date*), or **inferred** (say
+  from what). State the class when the claim is made, not after it is challenged.
+- Scope the claim to the client, harness, provider, model or version the evidence
+  covers. One package's behaviour is not its provider's; one harness's registry is
+  not another's.
+- Check a source's freshness before relying on it. A months-old config cannot
+  establish present state; the owner's live observation outranks it.
+- A negative search is not absence. Before reporting "no such rule/file exists",
+  read the section — a keyword grep that misses the wording yields a confident
+  false negative.
+
 When relocating content into a rules file, the AGENTS.md section that replaces it should become a two-part brief: 1. **Title**: a title describing the type of content the linked file holds (not just its subject name)
 2. **Summary**: a summary previewing the 1–2 most important actual items from the file, abbreviated in-context.
 

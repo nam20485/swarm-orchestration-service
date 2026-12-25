@@ -47,6 +47,13 @@ Two states, two places:
     — NEEDS PLANS; a harvested shortlist of Qwen Code features to evaluate
     for the swarm (e.g. the evidence-based verification policy), each item
     awaiting its own plan.
+  - [`qwen-migration-evidence-ledger.md`](qwen-migration-evidence-ledger.md) —
+    LIVING RECORD (2026-12-24); per load-bearing decision of the Qwen migration,
+    what it rests on and how strongly — **measured / read / inferred /
+    unverified**, with the command, run id or dated source named. Also records
+    the six claims that reversed during the session and their common mechanism,
+    and what would invalidate the landed work. Written after the owner's
+    correction that repeated reversals made the architecture unassessable.
   - [`model-attribution-in-run-trace.md`](model-attribution-in-run-trace.md) —
     PROPOSED, captured for follow-up (2026-12-24, not started); a dispatch run
     never records which model served it, so a run's model is only inferable from
