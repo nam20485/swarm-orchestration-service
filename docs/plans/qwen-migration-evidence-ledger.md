@@ -26,17 +26,17 @@ Evidence classes used below:
 | The frozen bundle must be re-mirrored for a config change to take effect | `freeze-acp-client.ps1 -Verify` reported `config/opencode.json differs` after the repo-side change, then passed after re-freezing | **measured** |
 | z.ai DevPack MCP entitlement is exhausted | direct calls to `web-search-prime` and `zread` both returned `1113 Insufficient balance or no resource package` | **measured** |
 | Exa works as the research replacement | a real `web_search_exa` call returned results in the same probe | **measured** |
-| Worker reasoning on the catalog flash tier is cheap | 25 reasoning tokens on a trivial prompt; 17 on bat-and-ball; an explicit low-effort override gave 15 — no meaningful difference | **measured** |
-| `thoughtLevel: low` is effective on ZCode's custom provider (flash) | probe P1 telemetry: `providerId 91b0a8e2-…`, `modelId qwen3.8-flash`, `effort: "low"` | **measured** |
-| `cost: 0` is normal on this token plan | every measured completion reported `cost=0.0` | **measured** |
-| The fallback canary is inert under Qwen pins | its trigger is `size == 262144`; measured sessions report `size=1000000` | **measured** |
+| Worker reasoning on the catalog flash tier is cheap | `opencode run --standalone --model alibaba-token-plan/qwen3.8-flash --format json` against the frozen bundle config: 25 reasoning tokens on "reply OK" and 17 on bat-and-ball (cwd `/tmp/kilo/swarm-orchestration-service/probe-p2b`); 15 with an explicit `options.thinking` low/2048 override (cwd `…/probe-effort`) — no meaningful difference | **measured** |
+| `thoughtLevel: low` is effective on ZCode's custom provider (flash) | probe P1, owner-run GUI spawn; telemetry `~/.zcode/cli/rollout/model-io-sess_subagent_agent_f54722d1-….jsonl`: `providerId 91b0a8e2-…`, `modelId qwen3.8-flash`, `effort: "low"` | **measured** |
+| `cost: 0` is normal on this token plan | `cost=0.0` in every `--format json` completion above, and in trial run `c3edd8e886b64c6abcbf6be2ae8c5b65`'s `agent_usage` | **measured** |
+| The fallback canary is inert under Qwen pins | its trigger is `size == 262144` (`src/webhook_receiver/acp_host.py:116`); trial run `c3edd8e8…`'s `agent_usage` reported `size=1000000` | **measured** |
 
 ## Decisions weaker than they were first stated
 
 | Decision | What it actually rests on | Class | Caveat |
 | --- | --- | --- | --- |
 | **Which model the trial run served** | the clone's pins and the frozen pin were each verified separately; the session's own model was never read | **inferred** | the trace at `info` and `debug` carries `model.updated` with `event.data={}`; the session id is absent from the `session`/`message` tables of the `opencode.db` found locally, which holds opencode 1.18.x rows from October. Follow-up: PR #74's plan |
-| **`websearch`/`webfetch` denies contain the server-side tools** | OpenCode's catalog lists `recommended_api: chat-completions` for `alibaba-token-plan/qwen4-max` | **measured, but selection-dependent** | the same entry offers `responses` and `messages`. The boundary holds because OpenCode *selects* chat-completions, not because the provider lacks Responses. An OpenCode version or catalog change could soften it |
+| **`websearch`/`webfetch` denies contain the server-side tools** | **read:** `curl --compressed https://models.opencode.ai/experimental/v2.0/api.json` (2026-12-24) lists `recommended_api: "chat-completions"` for `alibaba-token-plan/qwen4-max`, alongside `responses` and `messages`. **inferred:** that OpenCode therefore *uses* chat-completions for these pins | **read + inferred** — not measured | no observed request confirms the selected API. The catalog states a *recommendation*, not the session's choice. An OpenCode version or catalog change could select `responses` and soften the boundary. Measuring it needs the client's HTTP session endpoint or a request-level trace — neither read yet |
 | **ZCode `thoughtLevel: xhigh` on `qwen4-max`** | nothing | **unverified** | probe def `.zcode/agents/swarm-probe-king.md` staged for a GUI spawn. `low` on *flash* is proven; that does not transfer |
 
 ## Claims made this session that were wrong
