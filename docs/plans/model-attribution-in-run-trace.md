@@ -94,6 +94,21 @@ Reproduce with `spikes/acp/model_attribution_probe.py`. Scope limit: the record 
 **session-start** observation, per "one trace event at session start" below; an
 override applied after start does not rewrite it.
 
+Probe hardened in the PR #77 review (2026-12-28), original evidence above unchanged:
+
+- Divergence now runs THROUGH `AcpHost`: a probe-side seam applies the real
+  `session/set_config_option` right after `session/new`, before the host's
+  session-start read (`opencode acp` has no `--model` flag — measured on the
+  frozen 2.4.3 bundle), the host sends the prompt, and the check reads THAT
+  run's `manifest.json` + `agent_model` event. A host recording the configured
+  pin now fails the probe.
+- Scratch is a fresh private `mkdtemp` directory (0700, exclusive) under
+  `~/.cache` — never a predictable shared `/tmp` tree.
+- Re-measured 2026-12-28, all PASS: agreement `qwen4-max` (run
+  `3a74cf00ea8240d69e933b7c4edfe134`); divergence manifest
+  `alibaba-token-plan/qwen3.8-flash`, prompt served (`ok=true`, `end_turn`, run
+  `52e73c1346cd41cc958431ec8f4c7eb3`); negative control red.
+
 ### Option 2 — record the resolved pin at session start (fallback)
 
 Resolve the effective model from the config chain the service already controls
