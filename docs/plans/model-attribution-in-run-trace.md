@@ -109,6 +109,41 @@ Probe hardened in the PR #77 review (2026-12-28), original evidence above unchan
   `alibaba-token-plan/qwen3.8-flash`, prompt served (`ok=true`, `end_turn`, run
   `52e73c1346cd41cc958431ec8f4c7eb3`); negative control red.
 
+**Fallback measurement (2026-12-28, PR #77 review follow-up).** The review asked
+whether the session-start report can name a model that does not serve — the
+2026-10-23 incident class. `spikes/acp/model_fallback_probe.py` injects the two
+failure shapes against the frozen 2.4.3 bundle (scratch `fb-probe-722rhbrr`,
+`verdict.json` + per-case `harness.log` retained):
+
+| Case | Configured pin | Reported at session/new | Prompt | Verdict |
+| --- | --- | --- | --- | --- |
+| no-creds (`ALIBABA_TOKEN_PLAN_API_KEY` withheld) | `alibaba-token-plan/qwen4-max` | `kimi-code-plan-cn/k3.2-flash` | `RequestError: provider authentication required` | FAILS-OUTRIGHT+REPORT-MOVED |
+| bogus-pin (workspace pins a nonexistent model) | `alibaba-token-plan/no-such-model-probe` | `kimi-code-plan-cn/k3.2-flash` | same | FAILS-OUTRIGHT+REPORT-MOVED |
+
+Measured conclusions:
+
+- 2.4.3 DOES fall back when the configured pin cannot resolve/authenticate —
+  to a model from another credentialed provider in the shared opencode data
+  dir (here `kimi-code-plan-cn/k3.2-flash`, whose subscription is dead).
+- The session-start report NAMES THE FALLBACK, not the configured pin: the
+  `observed` label is faithful to resolution under both failure shapes.
+- When the fallback cannot serve, the run dies loudly (the host surfaces
+  `agent_finished ok=false`); no silent serving on an unnamed model was
+  observed. The D4-era authless free-tier signature (262144 window) was not
+  reproduced on 2.4.3.
+- Operational consequence: a dispatch whose pin credential is missing, or whose
+  clone pin is typo'd, resolves to the dead fallback and fails — and the
+  manifest now names it, turning the old unattributable dead run into a
+  one-line diagnosis.
+- Residual, unmeasurable without provider cooperation: a provider-side model
+  switch AFTER a successful session start. No evidence it exists; the record
+  remains scoped to session start.
+
+No host change followed: the warn-on-contradiction mitigation considered in
+review was conditional on the report lying, which the probe disproved for the
+tested shapes. The D4 canary stays inert per D5; its re-base-or-retire decision
+is tracked in [#79](https://github.com/nam20485/swarm-orchestration-service/issues/79).
+
 ### Option 2 — record the resolved pin at session start (fallback)
 
 Resolve the effective model from the config chain the service already controls
@@ -150,9 +185,10 @@ PR #74 — the original criterion 2 here had exactly that hole.)
    paths agreeing is the positive control.
 2. **Divergence test — the one that actually discriminates.** Force the session
    onto a model that **differs from every configured pin** (a session-level
-   override, e.g. the `--model` flag or an ACP session model selection), leaving
-   the clone's `opencode.json` and the frozen config untouched. The recorded
-   value must follow the **override**, not the pin.
+   override via ACP `session/set_config_option`; `opencode acp` has no `--model`
+   flag — measured on the frozen 2.4.3 bundle), leaving the clone's
+   `opencode.json` and the frozen config untouched. The recorded value must
+   follow the **override**, not the pin.
    - An observer passes: it reports the overridden model.
    - A config-copier fails: it reports the pin.
    This is the acceptance criterion. Without it the feature is not proven.
@@ -171,3 +207,9 @@ Per-tool-call model restatement (the predecessor filtered it as noise for good
 reason), any change to the pin chain itself, and the ZCode harness — its telemetry
 already carries `model.providerId` / `model.modelId` in
 `~/.zcode/cli/rollout/model-io-*.jsonl`, so it does not have this gap.
+
+**Scope of the record (PR #77 review wording):** the recorded model is the
+dispatched session's primary model at session start. Child sessions — swarm
+workers spawned via `agent()` (Decision 15) on their own pins — are not
+attributed in the parent run's record; tracked in
+[#78](https://github.com/nam20485/swarm-orchestration-service/issues/78).
