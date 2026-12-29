@@ -211,7 +211,14 @@ async def run_case(scratch: Path, name: str, *, withhold_creds: bool = False,
                         sess.session_id,
                         [TextContentBlock(type="text", text=TRIVIAL)]), 120)
                     result["stop_reason"] = getattr(resp, "stop_reason", None)
+                except TimeoutError:
+                    # A probe-side deadline is an INCOMPLETE measurement, not a
+                    # "fails-outright" verdict — let it reach main()'s error path
+                    # (PROTOCOL-ERROR, non-zero exit) instead of exiting 0.
+                    raise
                 except Exception as exc:
+                    # Expected provider errors (e.g. RequestError: authentication
+                    # required) stay measurement data → FAILS-OUTRIGHT.
                     result["prompt_error"] = f"{type(exc).__name__}: {exc}"
             finally:
                 drainer.cancel()
