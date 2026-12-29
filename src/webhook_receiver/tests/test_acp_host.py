@@ -51,6 +51,7 @@ from webhook_receiver.acp_host import (
     _resolve_prompt_race,
     build_prompt,
     build_session_env,
+    model_from_config_options,
     resolve_opencode_bin,
 )
 from webhook_receiver.config import (
@@ -182,9 +183,13 @@ class FakeConn:
         delay: float = 0.0,
         update_interval: float | None = None,
         init_delay: float = 0.0,
+        model: str | None = None,
     ) -> None:
         self.client: object | None = None
         self.stop_reason = stop_reason
+        # When set, new_session reports this resolved model in its ACP
+        # configOptions (model-category select) — the observed-model path.
+        self.model = model
         self.prompt_exc = prompt_exc
         self.delay = delay
         # When set, emit a session_update heartbeat every interval while the
@@ -205,7 +210,17 @@ class FakeConn:
 
     async def new_session(self, cwd: str, **_: object):
         self.calls.append(("new_session", cwd))
-        return SimpleNamespace(session_id="sess-1")
+        config_options = None
+        if self.model is not None:
+            config_options = [
+                SimpleNamespace(
+                    category="model",
+                    id="model",
+                    type="select",
+                    current_value=self.model,
+                )
+            ]
+        return SimpleNamespace(session_id="sess-1", config_options=config_options)
 
     async def prompt(self, session_id: str, prompt: list, **_: object):
         self.calls.append(("prompt", session_id))
@@ -1595,3 +1610,143 @@ class TestFrozenClient:
         assert env["OPENCODE_CONFIG_DIR"] == str(bundle / "config")
         assert env["OPENCODE_FLAGS"] == "codemode_agents"
         assert "AN_UNRELATED_PERSONAL_TOKEN" not in env
+
+
+class TestModelAttribution:
+    """docs/plans/model-attribution-in-run-trace.md — the served model is
+    OBSERVED from the session's own ACP configOptions, once at session start,
+    and labelled ``observed``. The divergence test is the acceptance criterion:
+    a session forced onto a model that differs from every configured pin must
+    record the override, not the pin (a config-copier fails it)."""
+
+    def test_extracts_provider_and_model_from_model_option(self) -> None:
+        opts = [SimpleNamespace(category="model", current_value="prov/model-x")]
+        assert model_from_config_options(opts) == ("prov", "model-x")
+
+    def test_ignores_non_model_options(self) -> None:
+        opts = [
+            SimpleNamespace(category="mode", current_value="build"),
+            SimpleNamespace(category="thought_level", current_value="default"),
+            SimpleNamespace(category="model", current_value="prov/model-x"),
+        ]
+        assert model_from_config_options(opts) == ("prov", "model-x")
+
+    def test_absent_or_malformed_model_is_none(self) -> None:
+        assert model_from_config_options(None) is None
+        assert model_from_config_options([]) is None
+        assert model_from_config_options("not-a-list") is None
+        # No model-category option.
+        assert model_from_config_options(
+            [SimpleNamespace(category="mode", current_value="build")]
+        ) is None
+        # A model option whose value is not provider/model.
+        for bad in ("bare-model", "", "/model", "prov/", None, 42):
+            assert model_from_config_options(
+                [SimpleNamespace(category="model", current_value=bad)]
+            ) is None
+
+    def test_observed_model_emits_one_event_and_writes_manifest(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        cfg = make_settings(tmp_path)
+        conn = FakeConn(model="alibaba-token-plan/qwen4-max")
+        proc, calls = FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+        store = EventStore()
+        info = make_info()
+
+        asyncio.run(AcpHost(cfg, store).run(info))
+
+        models = events_of_type(store, "agent_model")
+        assert len(models) == 1
+        assert models[0]["data"] == {
+            "run_id": info.id,
+            "model_provider": "alibaba-token-plan",
+            "model_id": "qwen4-max",
+            "model_source": "observed",
+        }
+        # One event at session start: immediately after agent_session_started.
+        kinds = [e["type"] for e in store.recent()]
+        assert kinds.index("agent_model") == kinds.index("agent_session_started") + 1
+
+        manifest = json.loads(
+            (tmp_path / "trace" / info.id / "manifest.json").read_text()
+        )
+        assert manifest["model_provider"] == "alibaba-token-plan"
+        assert manifest["model_id"] == "qwen4-max"
+        assert manifest["model_source"] == "observed"
+
+    def test_divergence_session_override_beats_config_pin(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        # THE acceptance criterion. The workspace's opencode.json pins qwen4-max
+        # (a configured pin); the session reports qwen3.8-flash — a session-level
+        # override that differs from every pin. The recorded value must follow
+        # the OVERRIDE. A config-copier reads opencode.json and records qwen4-max,
+        # failing this test; an observer records the session's qwen3.8-flash.
+        pin = "alibaba-token-plan/qwen4-max"
+        override = "alibaba-token-plan/qwen3.8-flash"
+        cfg = make_settings(tmp_path)
+        info = make_info()
+        workspace = Path(cfg.acp_workspace_root) / info.id
+        workspace.mkdir(parents=True)
+        (workspace / "opencode.json").write_text(json.dumps({"model": pin}))
+
+        conn = FakeConn(model=override)
+        proc, calls = FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+        store = EventStore()
+
+        asyncio.run(AcpHost(cfg, store).run(info))
+
+        manifest = json.loads(
+            (tmp_path / "trace" / info.id / "manifest.json").read_text()
+        )
+        assert manifest["model_id"] == "qwen3.8-flash"
+        assert manifest["model_provider"] == "alibaba-token-plan"
+        assert manifest["model_source"] == "observed"
+        assert manifest["model_id"] != "qwen4-max"  # not the config pin
+        assert events_of_type(store, "agent_model")[0]["data"]["model_id"] == "qwen3.8-flash"
+        # The config pin is untouched on disk — the override was session-level.
+        assert json.loads((workspace / "opencode.json").read_text())["model"] == pin
+
+    def test_no_model_option_records_nothing(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        # Graceful absence: a session exposing no model option records no model
+        # event and no manifest model fields — never a guess.
+        cfg = make_settings(tmp_path)
+        conn, proc, calls = FakeConn(), FakeProc(), []  # model=None
+        install_spawn(monkeypatch, conn, proc, calls)
+        store = EventStore()
+        info = make_info()
+
+        asyncio.run(AcpHost(cfg, store).run(info))
+
+        assert events_of_type(store, "agent_model") == []
+        manifest = json.loads(
+            (tmp_path / "trace" / info.id / "manifest.json").read_text()
+        )
+        assert "model_id" not in manifest
+        assert "model_provider" not in manifest
+        assert "model_source" not in manifest
+
+    def test_manifest_write_failure_never_fails_the_dispatch(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        # Best-effort: a trace write failure while recording the model is logged
+        # and swallowed — the run still succeeds and the model event still fires.
+        def boom(self, **fields):
+            raise OSError("disk full")
+
+        monkeypatch.setattr("webhook_receiver.trace_log.RunTrace.update", boom)
+        cfg = make_settings(tmp_path)
+        conn = FakeConn(model="prov/model-x")
+        proc, calls = FakeProc(), []
+        install_spawn(monkeypatch, conn, proc, calls)
+        store = EventStore()
+
+        result = asyncio.run(AcpHost(cfg, store).run(make_info()))
+
+        assert result.stop_reason == "end_turn"
+        assert events_of_type(store, "agent_model")[0]["data"]["model_id"] == "model-x"

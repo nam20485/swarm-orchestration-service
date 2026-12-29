@@ -29,6 +29,9 @@ Event type                   Data
 ===========================  =====================================================
 ``user_message_chunk``       text (the dispatch prompt echo)
 ``agent_session_started``    session_id, protocol_version
+``agent_model``              model_provider, model_id, model_source (the served
+                             model observed once at session start; absent when
+                             the session exposes no model option)
 ``agent_message_chunk``      text (agent reply deltas)
 ``agent_thought_chunk``      text (agent reasoning deltas)
 ``agent_tool_call``          tool_call_id, title, kind, status
@@ -316,6 +319,31 @@ def build_prompt(info: PromptInfo) -> str:
         f"check: reply with one short sentence acknowledging the event, "
         f"then end your turn. Do not modify any files."
     )
+
+
+def model_from_config_options(config_options: Any) -> tuple[str, str] | None:
+    """The session's resolved ``(provider_id, model_id)``, observed from its own
+    ACP ``configOptions`` — the ``model``-category select's ``currentValue``
+    (wire shape ``provider/model``), as reported by ``session/new``.
+
+    This is an OBSERVED value, not a config copy: the session reports the model
+    it actually resolved (config chain, agent frontmatter pin, or a session-level
+    override), so a session forced onto a model that differs from every configured
+    pin reports that override here. ``None`` when the agent exposes no model
+    option — graceful absence, never a guess
+    (``docs/plans/model-attribution-in-run-trace.md`` Option 1).
+    """
+    if not isinstance(config_options, (list, tuple)):
+        return None
+    for option in config_options:
+        if getattr(option, "category", None) != "model":
+            continue
+        value = getattr(option, "current_value", None)
+        if isinstance(value, str):
+            provider, sep, model_id = value.partition("/")
+            if sep and provider and model_id:
+                return provider, model_id
+    return None
 
 
 def _json_safe(obj: Any) -> Any:
@@ -668,6 +696,40 @@ class AcpHost:
                     session_id=session_id,
                     protocol_version=init.protocol_version,
                 )
+                # Model attribution (docs/plans/model-attribution-in-run-trace.md):
+                # observe the served model once, at session start, from the
+                # session's own ACP config options — an observed value, not a
+                # config copy. One trace event mirrors the predecessor's
+                # ``Model: …`` banner line; per-call restatement stays out.
+                # Best-effort: a session exposing no model option records
+                # nothing (graceful absence, never a guess) and a trace write
+                # failure never fails the dispatch.
+                model = model_from_config_options(
+                    getattr(session, "config_options", None)
+                )
+                if model is not None:
+                    model_provider, model_id = model
+                    self._store.emit(
+                        "agent_model",
+                        run_id=info.id,
+                        model_provider=model_provider,
+                        model_id=model_id,
+                        model_source="observed",
+                    )
+                    if trace is not None:
+                        try:
+                            trace.update(
+                                model_provider=model_provider,
+                                model_id=model_id,
+                                model_source="observed",
+                            )
+                        except OSError as exc:
+                            logger.warning(
+                                "model attribution not written to manifest "
+                                "run_id=%s: %s",
+                                info.id,
+                                exc,
+                            )
                 # The idle budget starts when the prompt starts: spawn +
                 # initialize + new_session must not debit it, or a slow
                 # handshake with ACP_IDLE_TIMEOUT configured near it kills
