@@ -44,6 +44,10 @@ Event type                 Data
 ``sandbox_released``       run_id, sandbox_id, ok
 ``user_message_chunk``     run_id, text (the dispatch prompt echo)
 ``agent_session_started``  run_id, session_id, protocol_version
+``agent_model``            run_id, model_provider, model_id, model_source
+                           (the served model observed once at session start;
+                           ``model_source`` is ``observed``; absent when the
+                           session exposes no model option)
 ``agent_message_chunk``    run_id, text
 ``agent_thought_chunk``    run_id, text
 ``agent_tool_call``        run_id, tool_call_id, title, kind, status

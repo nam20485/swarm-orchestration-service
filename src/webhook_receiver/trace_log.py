@@ -138,6 +138,16 @@ class RunTrace:
         self._handle.write(line.rstrip("\n") + "\n")
         self._handle.flush()
 
+    def update(self, **fields: Any) -> None:
+        """Merge fields into the manifest and rewrite it, without closing the run.
+
+        Records an observation made mid-run (e.g. the served model at session
+        start) so it survives even an abandoned run that never reaches
+        ``finish()``. Unlike ``finish()`` it sets no ``ended_at``.
+        """
+        self._manifest.update(fields)
+        self._write_manifest()
+
     def finish(self, **fields: Any) -> None:
         self._manifest.update(fields)
         self._manifest["ended_at"] = _utcnow()

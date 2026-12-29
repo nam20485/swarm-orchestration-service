@@ -110,6 +110,8 @@ function summarizeEvent(ev) {
       return `${field(d.workspace)} · ${field(d.reason)}`;
     case "agent_session_started":
       return `${field(d.agent)} · ${field(d.cwd)}`;
+    case "agent_model":
+      return `Model: ${field(d.model_provider)}/${field(d.model_id)} · ${field(d.model_source)}`;
     case "agent_tool_call":
       return [d.tool, d.title].filter(Boolean).join(" · ");
     case "agent_permission":
@@ -247,7 +249,13 @@ function renderRun(run) {
     labelChip(m.label),
     el("span", "meta-sep", "·"),
     el("span", null, `started ${fmtClock(m.started_at)} · ${fmtDuration(durationSeconds(run))}`),
-    ...(m.branch ? [el("span", "meta-sep", "·"), el("span", null, m.branch)] : [])
+    ...(m.branch ? [el("span", "meta-sep", "·"), el("span", null, m.branch)] : []),
+    el("span", "meta-sep", "·"),
+    // Served model beside the run, labelled with its source. An absent value
+    // reads as absent ("model —"), never a guess (live-data contract).
+    el("span", "chip ghost", m.model_id == null
+      ? "model —"
+      : `model ${m.model_provider}/${m.model_id} · ${field(m.model_source)}`)
   );
   headMain.append(crumbs, title, meta);
 
