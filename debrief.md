@@ -54,7 +54,8 @@ idempotent re-sync.
 | swarm-context | `development` | clean, synced (as of original debrief) |
 | intel-agency/agent-context | `dev/king-qwen4-max` (PR #30 since merged into `development`) | as of original debrief |
 
-**Both PRs since merged, with post-merge CI green (measured 2026-12-24 PT via `gh pr view` / `gh run list`):**
+**PRs since merged, with post-merge CI green (measured via `gh pr view` /
+`gh run list`; dates per entry):**
 
 - **#75** — **MERGED** 2026-12-25T04:43:14Z as `eb35d26` (CI `success` on that SHA):
   evidence-class rule in `practices.md`, the evidence ledger, and the
@@ -62,6 +63,9 @@ idempotent re-sync.
 - **#30** (`intel-agency/agent-context`) — **MERGED** 2026-12-25T05:29:28Z as
   `31d8142` (CI and CodeQL `success` on that SHA): base coordinator pins →
   `qwen4-max` plus six review corrections.
+- **#76** (this debrief) — **MERGED** 2026-12-30T06:41:24Z as `e8127bb`
+  (CI `success` on that SHA, measured 2026-12-30): the handoff itself, with the
+  evidence-class corrections (`e5db11f`) landed before merge.
 
 Merge protocol differs per repo: the service requires **one** independent
 verifier plus `reviewDecision=APPROVED` from a write-access collaborator;
@@ -78,9 +82,15 @@ verifier plus `reviewDecision=APPROVED` from a write-access collaborator;
    `~/.zcode/cli/rollout/model-io-sess_subagent_agent_*.jsonl` for
    `model.providerId` / `modelId` / `effort`. **Delete the def afterwards.**
    `low` on *flash* is proven; that does not transfer to `xhigh` on `qwen4-max`.
-3. **Model attribution — deferred by owner decision.** Plan at
-   `docs/plans/model-attribution-in-run-trace.md` (merged via #74). A run never
-   records which model served it. Do not implement without being asked.
+3. ~~Model attribution — deferred by owner decision~~ — **since implemented and
+   merged**: [PR #77](https://github.com/nam20485/swarm-orchestration-service/pull/77)
+   MERGED 2026-12-29T06:10:46Z as `47a1b96` (measured 2026-12-30 via
+   `gh pr view 77 --json mergeCommit,mergedAt`). The merged host observes the
+   served model at session start (`model_source: observed`); plan at
+   `docs/plans/model-attribution-in-run-trace.md`. Remaining: owner-gated
+   receiver restart to make it live (no re-freeze needed); follow-ups
+   [#78](https://github.com/nam20485/swarm-orchestration-service/issues/78) and
+   [#79](https://github.com/nam20485/swarm-orchestration-service/issues/79).
 4. **Optional:** the same resident evidence block in other repos' `AGENTS.md`.
    `~/AGENTS.md` now carries it as **A11**, but that file loads **only from
    non-repo cwd** — it does not reach repo sessions.
