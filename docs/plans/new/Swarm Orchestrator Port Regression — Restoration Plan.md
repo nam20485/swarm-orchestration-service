@@ -323,13 +323,13 @@ build, and would invite the two-rewrite rework the design doc warns against.
 3. **Whether the tracking-init reversal is recorded** in `.agents/memory.md:79` as a
    superseding decision (recommended) rather than edited in place.
 
-## 6. Change surface for Option A — eleven copies across six files
+## 6. Change surface for Option A — eleven copies across five files
 
 Found by sweeping the dot-directories **explicitly**. A first repo-wide `*.md` grep
 returned a single match — a false negative, because ripgrep skips hidden directories by
-default. Planning a two-file fix from that result would have left eight copies asserting
-the opposite, and the gate would still have passed: lint checks form, not cross-file
-agreement.
+default. A fix touching only the definition and `swarm.md` would have addressed copies
+1–6 and left **five** (7–11) asserting the opposite, and the gate would still have
+passed: lint checks form, not cross-file agreement.
 
 | # | Location | What it asserts |
 |---|---|---|
