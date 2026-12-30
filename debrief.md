@@ -14,7 +14,7 @@ QwenCloud models. Owner chose the **"min, corrected"** scope: keep **both**
 harnesses (ZCode for interactive `$swarm`, opencode for ACP dispatch), move the
 pins, and fix the whole dispatch pin chain. Later: queen on `qwen4-max`.
 
-## 2. Finished — all merged, post-merge CI green, branches deleted
+## 2. Finished — all merged, post-merge CI green
 
 | Repo | PR | Merge | What |
 | --- | --- | --- | --- |
@@ -28,10 +28,18 @@ pins, and fix the whole dispatch pin chain. Later: queen on `qwen4-max`.
 | swarm-context | #18 | `dca1a46` | template queen terminology |
 | intel-agency/agent-context | #29 | `be9ce6b` | base repo off z.ai |
 
+**Table evidence (measured 2026-12-29):** every Merge SHA is GitHub's recorded
+merge commit (`gh pr view <n> --repo <repo> --json mergeCommit,mergedAt`), and
+post-merge check-runs on each SHA concluded `success`
+(`gh api repos/<repo>/commits/<sha>/check-runs`; agent-context #29 also carries
+an inert `skipped`). Head branches are deleted for all nine except
+`intel-agency/agent-context` `dev/qwen-pins`, which still exists
+(`gh api repos/<repo>/branches/<branch>`).
+
 **Live service state (measured):** bundle re-frozen and `-Verify` clean; receiver
 restarted (`systemctl --user restart webhook-receiver.service`); cold `acp_smoke`
 returned `end_turn` / `ok=True`; a default-format run against the frozen config
-printed `> build · qwen4-max`. Web UI at **http://127.0.0.1:8080**.
+printed `> build · qwen4-max`. Web UI at **<http://127.0.0.1:8080>**.
 
 **End-to-end trial (measured):** `intel-agency/gap-miner-v2-xray45`, issue #58,
 run `c3edd8e886b64c6abcbf6be2ae8c5b65` — `ok=True`, `end_turn`, 4m37s, audit
@@ -99,15 +107,22 @@ Full ledger: `docs/plans/qwen-migration-evidence-ledger.md`.
   package's `dist/` ≠ its provider.
 - **`opencode debug config` needs `--standalone`** or it reads the host config,
   ignoring `OPENCODE_CONFIG_DIR`. Subcommand is `debug agents` (plural).
+  Measured 2026-12-24; flag re-confirmed 2026-12-29 via
+  `~/.opencode/bin/opencode debug config --help` (`/usr/bin/opencode` is
+  opencode-rune, a different package).
 - **`freeze-acp-client.ps1` flag is `-Verify`, not `-Check`.** A repo-side
   `acp-client/config` change is inert until re-frozen and the receiver restarted.
+  Flag read from `scripts/freeze-acp-client.ps1:78` (`[switch]$Verify`,
+  2026-12-29); inert-until-refreeze measured 2026-12-24.
 - **`zcode` is a GUI launcher, not a CLI.** `zcode --help` starts the desktop app,
-  rewrites settings and triggers an update download.
-- **Qwen Code 0.29.9 flags differ from older recipes:** no `--approval-mode`;
-  use `-p`, `--permission-mode`, `--tools ""`, `--session-id`, `-o json`.
-- **A root `QWEN.md` + `@import` did NOT load** on 0.29.9 (two probes, tools
-  disabled, both `NOT-IN-CONTEXT`; zero `include` events in 2,684 records).
-  **Inline text in `AGENTS.md` did** — proven by marker recital with `--tools ""`.
+  rewrites settings and triggers an update download. Measured 2026-12-24 —
+  do not re-run to verify.
+- **Qwen Code 0.29.9 flags differ from older recipes** (measured 2026-12-24):
+  no `--approval-mode`; use `-p`, `--permission-mode`, `--tools ""`,
+  `--session-id`, `-o json`.
+- **A root `QWEN.md` + `@import` did NOT load** on 0.29.9 — measured (two probes,
+  tools disabled, both `NOT-IN-CONTEXT`; zero `include` events in 2,684 records).
+  **Inline text in `AGENTS.md` did** — measured by marker recital with `--tools ""`.
 - **`gh` has no default repo in the `swarm-context` checkout.** Pass `--repo`.
 - **`swarm-context` `development` has an active ruleset** (invisible to the
   branch-protection endpoint) with `strict_required_status_checks_policy` —
