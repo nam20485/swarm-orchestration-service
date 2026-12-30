@@ -76,8 +76,12 @@ build". This is not a recorded decision to make the queen build stories.
 > "runs dispatches himself — **init skill is a solo run, never swarmed**; escalates to
 > subagent swarms only for genuinely large work"
 
-Owner direction 2026-12-30 reverses this: the queen should own tracking-init but
-delegate its individual tasks, at **stage-batch** grain.
+**Read**: the superseding owner direction (2026-12-30) is recorded in the project memory
+topic `project/swarm-delegation-restoration-scope.md`: the queen owns every dispatch and
+executes none of its task-level work, **including `gh-issue-tracking-init`**, at
+**stage-batch** grain. That topic is the citable source for this reversal and for the
+grain decision restated in §6; it also records the decoupling from the free-pool guide
+and the out-of-scope background-spawn restoration.
 
 That is a **decision reversal, not a regression**. Calling it a regression would
 mislabel a deliberate choice as a defect. `.agents/memory.md:79` must be updated to
@@ -115,11 +119,25 @@ Three entry points, three behaviors (**read**: `prompt_builder.py`):
 |---|---|---|
 | `$swarm` skill (interactive, ZCode) | goal-loop protocol installed by the skill | full loop: waves, background spawns, budget, cold verifier per round |
 | rev2 label dispatch | `_REV2_STATE_MAP` — a state row (`:109-156`) | only what the row mandates; solo on `implementation:ready` |
-| direct-body dispatch | "then run the swarm to implement it" (`:280-286`) | instructed to swarm, no protocol installed |
+| direct-body dispatch | the issue body **verbatim** (`:338-341`); for tracking-init that body is just `/gh-issue-tracking-init` | whatever the body says — no map, no protocol |
+
+**Read**: `build_orchestration_prompt` (`:324`) returns the body at `:338-341` *before*
+reaching `_workflow_prompt` at `:346`. The `_WORKFLOW_TEMPLATE` line "then run the swarm
+to implement it" (`:280-286`) is therefore **never received by a direct-body dispatch** —
+it belongs to the workflow-template path only. An earlier draft of this plan cited it as
+the direct-body instruction; that was wrong.
 
 **Inferred:** `implementation:ready` runs solo because the queen holds the *identity*
 without the *protocol*, and that row does not supply it. A definition saying "decompose
 when it earns it" is not the queen choosing solo — the protocol never arrived.
+
+**Consequence for tracking-init (inferred):** its dispatch body is only
+`/gh-issue-tracking-init`, so no state-map row can direct how the hierarchy gets built.
+`gh-issue-tracking:init-success` (`:109-113`) runs *after* the hierarchy exists — it finds
+the next unimplemented unit and applies `implementation:ready`. Delegation of the
+creation work must therefore be directed by the **skill**
+(`.agents/skills/gh-issue-tracking-init/SKILL.md`) and the queen's definition, not by
+editing that row.
 
 ### 2a. Correction: background spawning was not simply "made synchronous"
 
@@ -181,7 +199,7 @@ queen is the only orchestrator in the repo that implements.
 - Fixes the observed behavior directly, at the surface that actually drives dispatch.
 - Small and reversible: a row edit, a clause edit, and a cross-copy sweep.
 - Reuses two proven things — the Decision-15 fan-out mechanic and the sibling-def rule.
-- No new skill, no Agent Skills spec validation, no parent-template mirror.
+- No new skill and no Agent Skills spec validation.
 - Lands independently of the owner-gated D endpoint.
 
 ### Weaknesses
@@ -192,6 +210,21 @@ queen is the only orchestrator in the repo that implements.
   def is scoped, not removed, so a future row that forgets to direct delegation inherits
   the same ambiguity.
 - Does not resolve identity-versus-protocol (§2).
+- **Not confined to this repo.** An earlier draft claimed A needs no parent-template
+  mirror; that was wrong — see the required work below.
+
+### Required work: parent-template landing (not optional)
+
+**Read**: `.agents/rules/lifecycle.md:92-93` — "Swarm-surface edits land in the **parent
+template** (so they stamp into clones) and sync down here via the reviewed-PR" path.
+`:100` and `:102` record the swarm definitions as "parent template + this repo,
+byte-identical / mirrored".
+
+Option A edits `.opencode/agents/swarm-orchestrator.md` and `.agents/rules/swarm.md` —
+both swarm surfaces. A **must** therefore land the same edits in `nam20485/swarm-context`
+and sync them here through a reviewed PR. Editing only this repository would leave every
+newly stamped clone carrying the old solo-execution rules — the very defect this plan
+removes. Budget the parent-template PR as part of A, not as a follow-up.
 
 ### Risks
 
@@ -290,7 +323,7 @@ build, and would invite the two-rewrite rework the design doc warns against.
 3. **Whether the tracking-init reversal is recorded** in `.agents/memory.md:79` as a
    superseding decision (recommended) rather than edited in place.
 
-## 6. Change surface for Option A — ten copies across five files
+## 6. Change surface for Option A — eleven copies across six files
 
 Found by sweeping the dot-directories **explicitly**. A first repo-wide `*.md` grep
 returned a single match — a false negative, because ripgrep skips hidden directories by
@@ -310,19 +343,24 @@ agreement.
 | 8 | `.agents/rules/lifecycle.md:106-113` | ACP dispatch paragraph — "executes solo dispatches herself" (`:108`) |
 | 9 | `.agents/memory.md:60` | port record — "since he runs dispatches himself" |
 | 10 | `.agents/memory.md:79` | the 2026-09-16 decision being reversed (§1b) |
+| 11 | `docs/plans/dispatch-in-live-checkout.md:3-11` | **the living spec** for the dual agent environments — "The swarm-agent **runs dispatches himself** (the init skill is a solo run — *not* swarmed)". Found by review, not by the first sweep: that sweep covered the dot-trees but excluded `docs/` |
 
 Plus the dispatch surface and its guards:
 
 | Location | Change |
 |---|---|
 | `src/webhook_receiver/prompt_builder.py:115-118` | `implementation:ready` row directs delegation via `execute` + `agent()` |
-| `src/webhook_receiver/prompt_builder.py:109-113` | `init-success` row / tracking-init path directs stage-batch delegation |
+| `src/webhook_receiver/prompt_builder.py:109-113` (`init-success`) | **not a tracking-init target** — this row runs *after* the hierarchy exists and cannot direct its creation (§2). Left unchanged unless the next-unit selection itself needs review |
 | `docs/plans/rev2-state-map-design.md` §2 fenced block | **byte-parity twin** — must move in lockstep |
 | `src/webhook_receiver/tests/test_prompt_builder.py:226,231` | `TestMapByteParity` — the guard that enforces the twin |
 | `src/webhook_receiver/tests/test_prompt_builder.py:254` | `implementation:ready` row test |
-| `.agents/skills/gh-issue-tracking-init/SKILL.md` | stage-batch delegation shape |
+| `.agents/skills/gh-issue-tracking-init/SKILL.md` + the queen's definition | tracking-init stage-batch delegation — the dispatch body is only `/gh-issue-tracking-init`, so the skill and the definition are where it must be directed (§2) |
+| `nam20485/swarm-context` (parent template) | the same swarm-surface edits, synced here via a reviewed PR — required by `lifecycle.md:92-93` (§3) |
+| `docs/plans/dispatch-in-live-checkout.md:3-11` | living spec — record the superseding decision and link to it (copy 11) |
 
-**Tracking-init grain (owner, 2026-12-30): stage batches.** The skill already decomposes
+**Tracking-init grain: stage batches** (**read**: owner decision 2026-12-30, recorded in
+`project/swarm-delegation-restoration-scope.md` item 3 — the same source cited in §1b).
+The skill already decomposes
 into nine orchestration steps over eleven operation scripts (**read**:
 `.agents/skills/gh-issue-tracking-init/SKILL.md:221-245` and `scripts/`). Batch by stage —
 for example labels + milestones + project, then issue creation, then linking + fields +
@@ -335,13 +373,13 @@ fan-out would collide with it; stage batches do not. That rule stays intact.
 ## 7. Single authoritative statement
 
 One authoritative statement of the invariant; every other mention links to it rather
-than restating it. The ten copies above are the sweep list, and the **done-check is the
+than restating it. The eleven copies above are the sweep list, and the **done-check is the
 cross-copy sweep, not a green gate** — a self-contradicting tree passes lint.
 
 Note which surfaces lint actually covers (**read**: `.markdownlint-cli2.jsonc`): globs
 are `README.md`, `AGENTS.md`, `.agents/memory.md`, `.agents/rules/**/*.md`, `docs/*.md`.
-So items 6–10 are linted; `docs/plans/**` — including this document and the byte-parity
-twin — is **never** linted by the build step.
+So items 6–10 are linted; `docs/plans/**` — including this document, the byte-parity
+twin, and copy 11 (the living spec) — is **never** linted by the build step.
 
 ## 8. Verification
 
@@ -352,8 +390,9 @@ For the implementation PR (not this doc-only change):
    byte-for-byte.
 3. `markdownlint-cli2` invoked **directly** on every edited plan doc, including
    `docs/plans/rev2-state-map-design.md`. The build step will not reach them.
-4. Re-run the cross-copy sweep over `.opencode/`, `.zcode/`, `.agents/` and `AGENTS.md`
-   explicitly; zero surviving copies of the solo-execution claim.
+4. Re-run the cross-copy sweep over `.opencode/`, `.zcode/`, `.agents/`, `AGENTS.md`
+   **and `docs/`** explicitly — the first sweep omitted `docs/` and missed the living
+   spec (copy 11). Zero surviving copies of the solo-execution claim.
 5. **Idle probe before landing.** Dispatch a scratch story and record whether child
    tool-call events keep the ACP stream alive under `ACP_IDLE_TIMEOUT`. The exposure is
    documented (`rev2-state-map-design.md:667-668`) but untested for a build-length child.
