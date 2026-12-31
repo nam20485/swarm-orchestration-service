@@ -213,3 +213,55 @@ dispatched session's primary model at session start. Child sessions — swarm
 workers spawned via `agent()` (Decision 15) on their own pins — are not
 attributed in the parent run's record; tracked in
 [#78](https://github.com/nam20485/swarm-orchestration-service/issues/78).
+
+### Child-session attribution — investigated, limitation documented (#78)
+
+**Measured 2026-12-30** with `spikes/acp/child_session_probe.py` against the frozen
+2.4.3 bundle (scratch `child-session-probe-02cz0o_p`, run
+`ccfaac83878e4c68b0d432fdc71371c6`). A parent spawned one child via Code Mode
+(`execute` + `agent()`); a recorder captured every `session/update`'s session id.
+
+- **Children do not surface over ACP.** All 19 notifications carried the parent's
+  single id `ses_d36b23b54ffegCM3BJAlCZ6Nw0`. The child demonstrably ran — an
+  `execute` tool call occurred and its `CHILD-OK` marker reached the parent's
+  output — so this is a real negative, not a child that never started. The
+  comparator passed its own two-way control (one id → not surfaced, two → surfaced).
+- **The harness log names no sessions.** At `info` it holds watcher noise plus
+  `provider.updated` / `model.updated`; the empty `model.updated` payload and the
+  debug-level dead end recorded above are unchanged.
+- **`HostClient.session_update` (`acp_host.py:372`) receives `session_id` but never
+  records it**, so events carry only `run_id` regardless.
+
+**The limitation, stated precisely:** the parent's ACP stream cannot name a
+worker's model. This is *not* a claim that worker models are unobservable.
+
+**A reachable route exists and was declined.** The client's own SQLite store
+(`~/.local/share/opencode/opencode.db`, table `session_v2`) records the child:
+`parent_id` = the parent, `agent='probe-child'`,
+`model={"id":"qwen3.8-flash","providerID":"alibaba-token-plan"}`, tokens 6/6 —
+while the parent row's `agent`/`model` are NULL, so the ACP `configOptions`
+observation above remains the right route for the primary session.
+`build_session_env` sets `OPENCODE_CONFIG_DIR` but not `XDG_DATA_HOME`, so the
+frozen client writes to that shared default data dir.
+
+**Owner decision 2026-12-30: document the limitation, do not implement the store
+route.** The governing reason is contractual, not merely operational: **ACP is the
+contract.** The client's SQLite schema is an implementation detail behind that
+contract, not part of its API surface, so reading it would couple the service to an
+uncontracted internal — exactly what the version freeze exists to insulate us from.
+A freeze pins the *binary*; it cannot pin a schema the vendor never promised. The
+operational risks are consequences of that and secondary: the schema is mutable and
+unprotected, and the db is shared by every opencode session on the host, so
+attribution would need strict `parent_id` + workspace scoping to avoid claiming
+another run's children.
+
+The store route is therefore **out of contract, not disproven** — it demonstrably
+works today. Re-opening it needs either an upstream ACP surface for child sessions,
+or an explicit owner decision to accept an uncontracted dependency.
+
+This corrects a stale claim that `opencode.db` was dead for 2.4.3 with no
+`session_message` table: measured, `session_message` has 19,675 rows and
+`session_v2` has 800. `cost` is 0.0 on this token plan; token counts are the
+usable signal.
+
+Reproduce with `spikes/acp/child_session_probe.py`.
