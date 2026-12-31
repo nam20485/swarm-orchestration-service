@@ -399,6 +399,46 @@ For the implementation PR (not this doc-only change):
    If it trips, open a follow-up; do not silently raise the timeout.
 6. Label every load-bearing claim in the PR by evidence class.
 
+### Note — choose the dispatch probe's target clone deliberately
+
+Step 5 says "dispatch a scratch story". **Dispatch works today** — owner-confirmed
+2026-12-30 into stamped `gap-miner` clones. This note is about *choosing the probe's
+target*, not about a broken dispatch path.
+
+**Read**: `scripts/strip-model-settings.ps1:10-11` documents opencode's precedence —
+`built-in < global config < project config < session < AGENT FRONTMATTER model:`. The
+frozen bundle supplies the **global** layer; the clone supplies the **project** layer and
+its agent defs the top layer. The clone's own pins therefore decide what serves.
+
+**Measured 2026-12-30** across the 57 `gap-miner-v2-*` clones under `ACP_CLONE_ROOT`
+(`~/src/github/nam20485/dynamic_workflows`): all 57 carry `.opencode/agents/`, but only
+**3** carry a `swarm-orchestrator.md` at all —
+
+| Clone | Queen def pin | Project pin |
+|---|---|---|
+| `gap-miner-v2-xray45` | `alibaba-token-plan/qwen4-max` | same |
+| `gap-miner-v2-romeo37` | `anthropic/qwen3.8-max` | same |
+| `gap-miner-v2-charlie68` | *(no `model:` line — stripped)* | — |
+
+`xray45` carries the full current roster (queen `qwen4-max`, all six workers
+`qwen3.8-flash`) and is the clone the Decision-15 probe used. **Use it, or another clone
+whose def and project pins are both live.**
+
+The other 54 are disposable test debris, not dispatch targets: 51 carry a project-level
+`zai-coding-plan/glm-*` pin (36 × 5.2, 10 × 5.1, 4 × 5, 1 × 5.3) whose plan the owner
+retired, and 4 each `qwencloud/qwen3.8-max` and `anthropic/qwen3.8-max`. Choosing one of
+those as the probe target would test the wrong thing.
+
+**The real risk is silent substitution, not a hard failure.** A pin-stripped clone such as
+`charlie68` does not die at the provider — with no selection at any layer it falls through
+to opencode's builtin free default (`opencode/flint-40b-free`), which runs but is not the
+intended model and has 503'd under dispatch load. A probe landing there can return
+`ok=True` while measuring the wrong model.
+
+**Before running step 5**, record which clone and which pins the probe used, so the result
+is attributable to the intended roster. Do not re-stamp the fleet — the owner declined a
+fleet re-stamp; existing clones keep their minted pins.
+
 Background-spawn restoration is **out of scope**; §2a records why the blocking `execute`
 path is mandated, and the probe above is the measurement that decides whether a
 follow-up is needed.
@@ -407,7 +447,9 @@ follow-up is needed.
 
 - The free-pool guide's roster, shim, provider and quota work (§1–§2, §4–§5 of that doc).
 - Restoring background/event-driven spawning.
-- Model pins or tier changes for any agent.
+- Model pins or tier changes for any agent. Dispatch works today into stamped clones; the
+  only pin-related care this plan needs is choosing a live-pin target for the probe
+  (§8 note). That is target selection, not a pin change this plan makes.
 - The sibling quota-resilience handoff's loop-guard and cold-cache problems.
 - Retiring the deprecated dispatch labels from `filters.py`.
 
